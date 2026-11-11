@@ -1,5 +1,5 @@
 /**
- * OpenGravity Server - DOM Utilities & Response Sanitizers
+ * OpenGravity Server - DOM Formatting Utilities
  */
 
 export interface BoundingBox {
@@ -11,40 +11,41 @@ export interface BoundingBox {
 
 export interface InteractiveElement {
   elementId: string;
+  index?: number;
   tagName: string;
   type: string;
+  role?: string;
   placeholder?: string;
   name?: string;
   id?: string;
   value?: string;
+  innerText?: string;
   labelText?: string;
   ariaLabel?: string;
+  inViewport?: boolean;
+  frameId?: number;
   bounds: BoundingBox;
 }
 
-export interface TabSummary {
-  tabId: number;
-  title: string;
-  url: string;
-  active: boolean;
-  windowId: number;
-}
-
-/**
- * Formats raw DOM nodes into concise readable tree structure for system prompts
- */
 export function formatDomSummary(elements: InteractiveElement[]): string {
   if (!elements || elements.length === 0) {
-    return 'No interactive form elements found on current page.';
+    return 'No interactive elements found matching query.';
   }
 
-  return elements.map(el => {
-    const labelStr = el.labelText ? ` label="${el.labelText}"` : '';
-    const placeholderStr = el.placeholder ? ` placeholder="${el.placeholder}"` : '';
-    const nameStr = el.name ? ` name="${el.name}"` : '';
-    const idStr = el.id ? ` id="#${el.id}"` : '';
-    const valStr = el.value ? ` val="${el.value}"` : '';
+  return elements
+    .map((el) => {
+      const attrs: string[] = [];
+      if (el.id) attrs.push(`id="#${el.id}"`);
+      if (el.name) attrs.push(`name="${el.name}"`);
+      if (el.labelText) attrs.push(`label="${el.labelText}"`);
+      else if (el.ariaLabel) attrs.push(`aria="${el.ariaLabel}"`);
+      if (el.placeholder) attrs.push(`placeholder="${el.placeholder}"`);
+      if (el.value) attrs.push(`val="${el.value}"`);
+      if (el.bounds) attrs.push(`pos=(${el.bounds.x},${el.bounds.y} ${el.bounds.width}x${el.bounds.height})`);
+      if (el.frameId && el.frameId !== 0) attrs.push(`frame=${el.frameId}`);
 
-    return `[ID:${el.elementId}] <${el.tagName} type="${el.type}"${idStr}${nameStr}${labelStr}${placeholderStr}${valStr}>`;
-  }).join('\n');
+      const attrStr = attrs.length > 0 ? ' ' + attrs.join(' ') : '';
+      return `[${el.elementId}] <${el.tagName} type="${el.type}"${attrStr}>`;
+    })
+    .join('\n');
 }

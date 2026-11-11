@@ -1,14 +1,16 @@
 {
   "manifest_version": 3,
   "name": "OpenGravity Browser Relay",
-  "version": "2.0.0",
-  "description": "OpenGravity Live Browser Relay & Autonomous AI Agent Engine for Google Antigravity. Real-time screen roaming, DOM inspection, tab switching, human-paced typing, and automated web interaction.",
+  "version": "3.0.0",
+  "description": "Autonomous browser relay, CDP hybrid engine, Set-of-Marks vision, and MCP bridge for AI agents.",
   "permissions": [
     "activeTab",
     "tabs",
     "scripting",
     "storage",
-    "webNavigation"
+    "webNavigation",
+    "alarms",
+    "debugger"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -28,7 +30,7 @@
   ],
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "OpenGravity Relay Panel",
+    "default_title": "OpenGravity Relay v3.0",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

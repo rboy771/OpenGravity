@@ -1,21 +1,24 @@
 {
   "name": "opengravity",
-  "version": "1.0.0",
-  "description": "Live Browser Relay & Autonomous System Prompt Framework for Antigravity",
+  "version": "3.0.0",
+  "description": "Live Browser Relay, CDP Hybrid Automation, Semantic DOM Vision & MCP Execution Engine for AI Agents",
   "main": "server/dist/index.js",
   "scripts": {
     "start": "cd server && npm start",
     "build": "cd server && npm run build",
-    "dev": "cd server && npm run dev"
+    "dev": "cd server && npm run dev",
+    "test": "cd server && npm test",
+    "schemas": "node generate_mcp_schemas.js"
   },
   "keywords": [
     "antigravity",
     "browser-relay",
-    "open-gravity",
+    "opengravity",
     "ai-agent",
     "mcp",
+    "chrome-devtools-protocol",
     "chrome-extension"
   ],
-  "author": "OpenGravity Community",
+  "author": "OpenGravity Contributors",
   "license": "MIT"
 }

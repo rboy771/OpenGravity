@@ -1,113 +1,144 @@
-# 🌌 OpenGravity v2.0
+# OpenGravity
 
-> **Live Autonomous Browser Relay & Execution Engine for AI Agents (Antigravity, Claude, ChatGPT, Gemini)**
+**Live Browser Relay, CDP Hybrid Automation, Semantic DOM Vision & MCP Execution Engine for AI Agents**
 
-[![Version](https://img.shields.io/badge/version-2.0.0-emerald.svg)](https://github.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Manifest Version](https://img.shields.io/badge/Chrome_Extension-Manifest_V3-orange.svg)](extension/manifest.json)
-[![Agent Engine](https://img.shields.io/badge/Agent_Engine-Google_Antigravity-purple.svg)](system_prompt/OPENGRAVITY_SYSTEM_PROMPT.md)
+[![Version](https://img.shields.io/badge/version-3.0.0-0284c7.svg)](package.json)
+[![License: MIT](https://img.shields.io/badge/License-MIT-slate.svg)](LICENSE)
+[![Manifest Version](https://img.shields.io/badge/Chrome_Extension-Manifest_V3-10b981.svg)](extension/manifest.json)
 
-OpenGravity bridges **Google Antigravity**, Claude, ChatGPT, and custom LLM agents directly to your open desktop web browser (Chrome, Edge, Brave). 
+OpenGravity connects AI coding and research agents (Google Antigravity, Claude Code, Cursor, custom MCP clients) directly to active desktop Chromium browser sessions over a local loopback WebSocket bridge (`ws://127.0.0.1:9223`) and HTTP/MCP server (`http://127.0.0.1:9224`).
 
-Instead of passive advice like *"click the apply button on your screen"*, OpenGravity gives AI agents **full physical execution authority**: they switch tabs, roam around the screen with an animated virtual cursor, inspect interactive DOM elements, fill out complex forms with human-paced keystrokes, select dropdowns, and verify submissions with live vision.
-
----
-
-## 🚨 Autonomous AI Directive (`AI_README.md` & `AGENTS.md`)
-
-When connected, AI agents automatically read [`AI_README.md`](AI_README.md) and [`AGENTS.md`](AGENTS.md):
-- **NEVER** ask the user to click, navigate, or fill out web forms themselves.
-- **YOU ARE THE OPERATOR**: Execute all actions autonomously using the OpenGravity API or MCP tools.
-- **Roam the screen, switch tabs, inspect the DOM, and verify results.**
+Unlike headless Playwright or Puppeteer instances that lose user session state, extensions, and authentication cookies, OpenGravity operates directly inside your open browser tabs with visual in-page telemetry overlays and optional Chrome DevTools Protocol (`chrome.debugger`) hardware event dispatch.
 
 ---
 
-## ⚡ Complete Control Catalog (25 Tools)
+## Key Capabilities (v3.0)
 
-### 1. Tab & Window Management
-- `LIST_TABS`: Returns all open browser tabs across windows (`tabId`, `title`, `url`, `active`).
-- `GET_ACTIVE_TAB`: Retrieves focused tab info and live DOM tree summary.
-- `SWITCH_TAB`: Focuses browser on a specific tab (`tabId`).
-- `OPEN_TAB`: Opens a new tab with specified URL (`url`, `active`).
-- `CLOSE_TAB`: Closes a tab (`tabId`).
-
-### 2. Navigation & History
-- `NAVIGATE`: Navigates tab to a new URL.
-- `RELOAD_PAGE`: Reloads active tab (with cache bypass option).
-- `HISTORY_BACK`: Navigates backward in browser history.
-- `HISTORY_FORWARD`: Navigates forward in browser history.
-
-### 3. Screen Vision & DOM Discovery
-- `SCREENSHOT`: Real-time visual PNG screenshot of the tab or window.
-- `FIND_ELEMENTS`: Scans the page and all embedded iframes/shadow DOM for buttons, inputs, links, dropdowns, assigning unique IDs (`og_el_1`, `og_el_2`).
-- `GET_PAGE_TEXT`: Extracts clean structured markdown/text of the page.
-- `INSPECT_DOM`: Viewport dimensions, scroll positions, and interactive elements.
-- `WAIT_FOR_ELEMENT`: Polls until dynamic SPA elements appear.
-
-### 4. Screen Roaming & Physical Interaction
-- `ROAM_SCREEN`: Moves the virtual AI cursor smoothly across the screen with coordinate badge.
-- `HOVER_ELEMENT`: Hovers over an element, scrolling it into view and triggering mouseover/mouseenter events.
-- `CLICK_ELEMENT`: Clicks an element with mouse events, visual ripple animation, and link handling.
-- `CLICK_COORDINATES`: Clicks directly at exact viewport coordinates `(x, y)`.
-- `TYPE_TEXT`: Types with human-like per-keystroke delay (`delayMs`) to prevent anti-bot detection.
-- `PRESS_KEY`: Sends keyboard keys (`Enter`, `Tab`, `Escape`, `ArrowDown`, etc.).
-- `SELECT_OPTION`: Selects options in native `<select>`, `react-select`, and ARIA comboboxes.
-- `AUTOFILL_FORM`: Smart profile autofill with strict label matching.
-- `SCROLL`: Scrolls viewport up, down, top, bottom, or to coordinates.
-- `HIGHLIGHT_REGION`: Draws a glowing visual focus box to show where the AI is looking.
-- `EXECUTE_SCRIPT`: Evaluates JavaScript code in the tab context.
+- **Security Hardening & Approval Gates**: Strict HTTP origin lockdown (rejects untrusted external website origins with `403 Forbidden`), optional `OPENGRAVITY_TOKEN` bearer authentication, sensitive password-manager domain blocklists, and an in-page **Destructive Action Approval Banner** (`confirmDestructive: true`).
+- **Chrome DevTools Protocol (`chrome.debugger`) Hybrid Engine**: Optional `trusted: true` hardware-level mouse/keyboard dispatch (`isTrusted: true`), full-page scrollable screenshots (`fullPage: true`), element-cropped screenshots (`elementId`), and direct local file path uploads (`DOM.setFileInputFiles`).
+- **Automatic Post-Action DOM Settle & State Diffs**: Mutating interactions (`CLICK_ELEMENT`, `TYPE_TEXT`, `SELECT_OPTION`, `SET_CHECKBOX`) automatically wait for DOM mutations to quiet down and return structured `effects` telemetry (`settleTimeMs`, `mutationsObserved`, `urlChanged`, `dialogOpened`, `interactiveCountDelta`, `validationErrors`).
+- **Hierarchical Semantic DOM Tree & Self-Healing Selectors**: `GET_DOM_TREE` compresses pages into landmark-grouped (`nav`, `main`, `form`, `dialog`) semantic trees, while `FIND_ELEMENTS` records semantic fingerprints that automatically heal stale element IDs after React/Vue re-renders.
+- **Batch Execution Pipeline & Human Workflow Recorder**: Execute multi-step action sequences in a single round-trip via `BATCH_EXECUTE`, or record human clicks and typing directly from the extension popup into replayable JSON macros (`GET_RECORDED_WORKFLOW`).
+- **Multi-Browser Session Management & SSE Live Telemetry**: Connect multiple Chromium profiles simultaneously (`GET /api/sessions`) and stream real-time command execution telemetry via Server-Sent Events (`GET /api/events`) in the Control Center.
 
 ---
 
-## 🚀 Quickstart
+## Architecture
 
-### 1. Start the Relay Server
+```
++-------------------------------------------------------------------------+
+|                              LOCAL MACHINE                              |
+|                                                                         |
+|   +-----------------------+                 +-----------------------+   |
+|   |   Chromium Browsers   |                 |   AI Agent Runtime    |   |
+|   | (Chrome / Edge / Brave|                 | (Antigravity / Claude)|   |
+|   +-----------+-----------+                 +-----------+-----------+   |
+|               |                                         |               |
+|               | Content Script, HUD & CDP Debugger      | MCP (stdio)   |
+|               v                                         | or HTTP POST  |
+|   +-----------------------+                             |               |
+|   | OpenGravity MV3       |      ws://127.0.0.1:9223    |               |
+|   | Background Worker     |<--------------------------->+               |
+|   +-----------------------+                             |               |
+|                                                         v               |
+|                                             +-----------------------+   |
+|                                             | OpenGravity Server    |   |
+|                                             | http://127.0.0.1:9224 |   |
+|                                             | (REST + SSE Stream)   |   |
+|                                             +-----------------------+   |
++-------------------------------------------------------------------------+
+```
+
+---
+
+## Quickstart
+
+### 1. Build & Start the Relay Server
+
 ```bash
 cd server
 npm install
 npm run build
 npm start
 ```
-- **Web Dashboard & AI Agent Manual**: `http://localhost:9224/`
-- **Markdown System Prompt for LLMs**: `http://localhost:9224/api/agent-guide`
-- **JSON Tool Schemas**: `http://localhost:9224/api/tools`
+
+- **Control Center UI (SSE Live Stream)**: `http://127.0.0.1:9224/`
+- **Agent Operational Guide**: `http://127.0.0.1:9224/api/agent-guide`
+- **Connected Browser Sessions**: `http://127.0.0.1:9224/api/sessions`
+- **Tool Definitions (JSON)**: `http://127.0.0.1:9224/api/tools`
 - **WebSocket Relay**: `ws://127.0.0.1:9223`
 
-### 2. Load the Extension in Chrome
-1. Open `chrome://extensions/`
-2. Enable **Developer mode** (top-right toggle).
-3. Click **Load unpacked** and select the [`extension/`](extension/) directory.
-4. If already loaded, click the **Reload 🔄** button on OpenGravity.
-5. The extension badge will turn **🟢 ON**.
+### 2. Load the Chrome Extension
+
+1. Open `chrome://extensions/` in Chrome, Brave, or Edge.
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select the [`extension/`](extension/) folder.
+4. Confirm the extension badge reads **ON**.
 
 ---
 
-## 🛠️ Dispatching Commands
+## Tool Catalog (34 Actions)
 
-### HTTP POST API:
+### Tab & Window Management
+| Action | MCP Tool Name | Description |
+| :--- | :--- | :--- |
+| `LIST_TABS` | `browser_list_tabs` | List all open tabs across browser windows |
+| `GET_ACTIVE_TAB` | `browser_get_active_tab` | Get active tab metadata and initial DOM summary |
+| `SWITCH_TAB` | `browser_switch_tab` | Focus a specific tab by `tabId` |
+| `OPEN_TAB` | `browser_open_tab` | Open a new tab with `url` and wait for load |
+| `CLOSE_TAB` | `browser_close_tab` | Close a tab by `tabId` (or active tab) |
+
+### Navigation
+| Action | MCP Tool Name | Description |
+| :--- | :--- | :--- |
+| `NAVIGATE` | `browser_navigate` | Navigate tab to `url` and wait for load |
+| `RELOAD_PAGE` | `browser_reload_page` | Reload active or specified tab |
+| `HISTORY_BACK` | `browser_history_back` | Navigate backward in tab history |
+| `HISTORY_FORWARD` | `browser_history_forward` | Navigate forward in tab history |
+
+### Vision, Semantic DOM & Diagnostics
+| Action | MCP Tool Name | Description |
+| :--- | :--- | :--- |
+| `SCREENSHOT` | `browser_take_screenshot` | Capture viewport, full-page (`fullPage: true`), element-cropped (`elementId`), or Set-of-Marks (`annotate: true`) PNG |
+| `FIND_ELEMENTS` | `browser_find_elements` | Index interactive elements across DOM, Shadow DOM, and iframes with self-healing fingerprints |
+| `GET_DOM_TREE` | `browser_get_dom_tree` | Extract compact hierarchical semantic DOM & accessibility landmark tree |
+| `GET_PAGE_TEXT` | `browser_get_page_text` | Extract structured markdown text from visible page |
+| `EXTRACT_STRUCTURED_DATA` | `browser_extract_structured_data` | Extract HTML tables as JSON objects, forms with validation state, headings, and links |
+| `GET_PAGE_DIAGNOSTICS` | `browser_get_page_diagnostics` | Retrieve uncaught JS errors, failed HTTP resources, and invalid form fields |
+| `INSPECT_DOM` | `browser_inspect_dom` | Return viewport dimensions, scroll position, and top elements |
+| `WAIT_FOR_ELEMENT` | `browser_wait_for_element` | Poll until element matching query or selector is visible |
+| `WAIT_FOR_TEXT` | `browser_wait_for_text` | Poll until specific text appears (`visible`) or disappears (`hidden`) |
+| `HIGHLIGHT_REGION` | `browser_highlight_region` | Render temporary inspection frame at `(x, y, width, height)` |
+
+### Interaction, CDP Hardware Dispatch & Pipelines
+| Action | MCP Tool Name | Description |
+| :--- | :--- | :--- |
+| `ROAM_SCREEN` | `browser_roam_screen` | Move virtual SVG cursor to `(x, y)` |
+| `HOVER_ELEMENT` | `browser_hover_element` | Scroll element into view and trigger pointer/mouse hover events |
+| `CLICK_ELEMENT` | `browser_click_element` | Click element (`trusted: true` for CDP hardware click, `confirmDestructive: true` for user approval gate) |
+| `CLICK_COORDINATES` | `browser_click_coordinates` | Click directly at viewport coordinates `(x, y)` (supports `trusted: true`) |
+| `TYPE_TEXT` | `browser_type_text` | Type text into input/textarea/contenteditable (supports `trusted: true` CDP typing & `delayMs`) |
+| `PRESS_KEY` | `browser_press_key` | Dispatch keyboard event (`Enter`, `Tab`, `Escape`, etc.) |
+| `SELECT_OPTION` | `browser_select_option` | Select option in `<select>` or custom ARIA combobox |
+| `SET_CHECKBOX` | `browser_set_checkbox` | Deterministically check or uncheck a checkbox, radio, or switch |
+| `UPLOAD_FILE` | `browser_upload_file` | Attach file via local `filePath` (CDP `DOM.setFileInputFiles`) or `base64Data`/`textContent` |
+| `DRAG_AND_DROP` | `browser_drag_and_drop` | Drag and drop between elements or coordinates |
+| `AUTOFILL_FORM` | `browser_autofill_form` | Populate form fields matching a key-value `fields` object |
+| `SCROLL` | `browser_scroll` | Scroll viewport or container (`up`, `down`, `top`, `bottom`) |
+| `BATCH_EXECUTE` | `browser_batch_execute` | Execute an ordered multi-step pipeline of browser actions in a single round-trip |
+| `GET_RECORDED_WORKFLOW` | `browser_get_recorded_workflow` | Start, stop, or retrieve human demonstration workflow steps |
+| `EXECUTE_SCRIPT` | `browser_execute_script` | Run JavaScript snippet in the tab context |
+
+---
+
+## Dispatching Commands via HTTP
+
 ```bash
-curl -X POST http://localhost:9224/api/command \
+curl -X POST http://127.0.0.1:9224/api/command \
   -H "Content-Type: application/json" \
-  -d '{"action": "GET_ACTIVE_TAB"}'
+  -d '{"action": "FIND_ELEMENTS", "params": {"query": "search", "annotate": true}}'
 ```
 
-### JavaScript / Node.js:
-```javascript
-const res = await fetch('http://127.0.0.1:9224/api/command', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    action: 'TYPE_TEXT',
-    params: {
-      elementId: 'og_el_7',
-      text: 'Alex Smith',
-      delayMs: 40
-    }
-  })
-}).then(r => r.json());
-```
+## License
 
----
-
-## 📄 License
-MIT © OpenGravity Community
+MIT

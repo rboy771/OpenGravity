@@ -1,32 +1,90 @@
 /**
- * OpenGravity Content Script v2.0.0
- * Live Interactive DOM Crawler, Virtual AI Screen Roaming & Human-Like Action Executor.
- * 
- * Supports:
- * - Real-time AI screen roaming & virtual mouse pointer (move, hover, click)
- * - Human-paced keyboard typing (per-character delay, realistic key events)
- * - Intelligent element discovery across iframes, shadow roots, and modern UI frameworks
- * - Universal dropdown option selection (native, react-select, combobox, flyouts)
- * - Structured page text extraction & visual laser pointer highlight overlays
+ * OpenGravity Content Script v3.0.0
+ * - Recursive DOM & Shadow Root Crawler with Self-Healing Element Fingerprints
+ * - Hierarchical Semantic DOM / Accessibility Tree Snapshot (GET_DOM_TREE)
+ * - Automatic Post-Action DOM Settle & State-Diff Feedback (MutationObserver)
+ * - Set-of-Marks (SoM) Visual Grounding
+ * - Human Demonstration Workflow Recorder
+ * - Destructive Action Approval Gate & Domain Blocklist
  */
 
 (() => {
-  console.log('[OpenGravity Content v2.0.0] Active in:', window.location.href);
+  if (window.__OPENGRAVITY_CONTENT_INITIALIZED__) {
+    return;
+  }
+  window.__OPENGRAVITY_CONTENT_INITIALIZED__ = true;
 
-  let elementRegistry = new Map();
+  const elementRegistry = new Map();
+  const elementFingerprints = new Map();
   let elementIdCounter = 0;
   let activeHighlightOverlay = null;
+  let activeHighlightTimer = null;
   let virtualCursorElement = null;
+  let somContainer = null;
+  let isRecordingWorkflow = false;
+  let recordedSteps = [];
 
-  // Listen for commands dispatched from OpenGravity background worker
+  const RESTRICTED_HOSTS = ['1password.com', 'bitwarden.com', 'lastpass.com', 'dashlane.com'];
+  const DESTRUCTIVE_PATTERNS = /\b(delete account|confirm purchase|place order|transfer funds|send wire|permanently delete|drop database)\b/i;
+
+  // Page diagnostics ring buffer
+  const pageDiagnostics = [];
+  const MAX_DIAGNOSTICS = 50;
+
+  function recordDiagnostic(type, message, source = '') {
+    pageDiagnostics.unshift({
+      type,
+      message: String(message || '').slice(0, 500),
+      source: String(source || '').slice(0, 200),
+      timestamp: new Date().toISOString()
+    });
+    if (pageDiagnostics.length > MAX_DIAGNOSTICS) {
+      pageDiagnostics.pop();
+    }
+  }
+
+  window.addEventListener('error', (e) => {
+    recordDiagnostic('uncaught_error', e.message, `${e.filename || ''}:${e.lineno || 0}`);
+  });
+
+  window.addEventListener('unhandledrejection', (e) => {
+    recordDiagnostic('unhandled_rejection', e.reason?.message || String(e.reason));
+  });
+
+  const INTERACTIVE_SELECTOR = [
+    'a[href]',
+    'button',
+    'input:not([type="hidden"])',
+    'textarea',
+    'select',
+    'summary',
+    '[role="button"]',
+    '[role="link"]',
+    '[role="checkbox"]',
+    '[role="radio"]',
+    '[role="switch"]',
+    '[role="textbox"]',
+    '[role="combobox"]',
+    '[role="searchbox"]',
+    '[role="option"]',
+    '[role="menuitem"]',
+    '[role="tab"]',
+    '[role="slider"]',
+    '[aria-haspopup="listbox"]',
+    '[class*="select__control"]',
+    '[class*="Select-control"]',
+    '[contenteditable="true"]',
+    '[tabindex]:not([tabindex="-1"])'
+  ].join(',');
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    const { action, params } = message;
+    const { action, params } = message || {};
 
-    handleAction(action, params)
-      .then(data => sendResponse({ success: true, data }))
-      .catch(error => sendResponse({ success: false, error: error.message || String(error) }));
+    handleAction(action, params || {})
+      .then((data) => sendResponse({ success: true, data }))
+      .catch((error) => sendResponse({ success: false, error: error.message || String(error) }));
 
-    return true; // Asynchronous response
+    return true;
   });
 
   async function handleAction(action, params = {}) {
@@ -35,139 +93,245 @@
         return inspectDom();
 
       case 'FIND_ELEMENTS':
-        return findInteractiveElements(params?.query);
+        return findInteractiveElements(
+          params.query,
+          Boolean(params.annotate),
+          Boolean(params.viewportOnly),
+          params._frameId ?? 0,
+          params.limit ?? 80
+        );
+
+      case 'GET_DOM_TREE':
+        return extractSemanticDomTree(params);
+
+      case 'GET_ELEMENT_BOUNDS':
+        return getElementBounds(params.elementId);
+
+      case 'ANNOTATE_ELEMENTS':
+        return annotateElementsOnScreen(params.query, params._frameId ?? 0);
+
+      case 'CLEAR_ANNOTATIONS':
+        clearSomAnnotations();
+        return { cleared: true };
 
       case 'ROAM_SCREEN':
       case 'MOVE_MOUSE':
-        return moveVirtualCursor(params?.x, params?.y, params?.label);
+        return moveVirtualCursor(params.x, params.y, params.label);
 
       case 'HOVER_ELEMENT':
-        return hoverElement(params?.elementId);
+        return hoverElement(params.elementId);
 
       case 'CLICK_ELEMENT':
-        return clickElement(params?.elementId);
+        return clickElement(params.elementId, params);
 
       case 'CLICK_COORDINATES':
-        return clickCoordinates(params?.x, params?.y);
+        return clickCoordinates(params.x, params.y);
 
       case 'TYPE_TEXT':
-        return typeTextInElement(params?.elementId, params?.text, params);
+        return typeTextInElement(params.elementId, params.text, params);
 
       case 'PRESS_KEY':
-        return pressKeyOnElement(params?.elementId, params?.key);
+        return pressKeyOnElement(params.elementId, params.key);
 
       case 'SELECT_OPTION':
-        return selectOption(params?.elementId, params?.value || params?.text);
+        return selectOption(params.elementId, params.value ?? params.text, Boolean(params._fastBatch));
+
+      case 'SET_CHECKBOX':
+        return setCheckboxState(params.elementId, Boolean(params.checked), Boolean(params._fastBatch));
+
+      case 'UPLOAD_FILE':
+        return uploadFileToInput(params);
+
+      case 'DRAG_AND_DROP':
+        return dragAndDrop(params);
 
       case 'AUTOFILL_FORM':
-        return autofillCandidateForm(params?.profile);
-
-      case 'SELECT_ALL_DROPDOWNS':
-        return selectAllDropdownsFallback();
+        return autofillForm(params.fields || params.profile || {});
 
       case 'GET_PAGE_TEXT':
-        return extractPageText(params?.maxLength);
+        return extractPageText(params.maxLength);
+
+      case 'EXTRACT_STRUCTURED_DATA':
+        return extractStructuredData(params);
+
+      case 'GET_PAGE_DIAGNOSTICS':
+        return getPageDiagnostics();
 
       case 'WAIT_FOR_ELEMENT':
-        return waitForElement(params?.query || params?.selector, params?.timeoutMs);
+        return waitForElement(params.query || params.selector, params.timeoutMs);
+
+      case 'WAIT_FOR_TEXT':
+        return waitForText(params.text, params.state, params.timeoutMs);
 
       case 'HIGHLIGHT_REGION':
         return highlightRegion(params);
 
       case 'SCROLL':
-        return scrollViewport(params?.direction, params?.distance, params?.target);
+        return scrollViewport(params.direction, params.distance, params.target, params.elementId);
+
+      case 'START_RECORDING':
+        return startWorkflowRecording();
+
+      case 'STOP_RECORDING':
+        return stopWorkflowRecording();
+
+      case 'GET_RECORDED_WORKFLOW':
+        return getRecordedWorkflow(params.mode);
 
       default:
-        throw new Error(`Unsupported OpenGravity content action: ${action}`);
+        throw new Error(`Unsupported content action: ${action}`);
     }
   }
 
   /* --------------------------------------------------------------------------
-     1. Element Discovery & DOM Inspection
+     1. Recursive DOM Discovery & Self-Healing Fingerprints
      -------------------------------------------------------------------------- */
 
-  function findInteractiveElements(queryFilter = '') {
+  function collectInteractiveNodes(root, visited = new Set()) {
+    const collected = [];
+    if (!root || visited.has(root)) return collected;
+    visited.add(root);
+
+    try {
+      const matches = root.querySelectorAll(INTERACTIVE_SELECTOR);
+      for (const el of matches) {
+        collected.push(el);
+      }
+
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      let current = walker.currentNode;
+      while (current) {
+        if (current.shadowRoot && !visited.has(current.shadowRoot)) {
+          collected.push(...collectInteractiveNodes(current.shadowRoot, visited));
+        }
+        current = walker.nextNode();
+      }
+    } catch (_) {}
+
+    return collected;
+  }
+
+  function findInteractiveElements(queryFilter = '', annotate = false, viewportOnly = false, frameId = 0, limit = 80) {
     elementRegistry.clear();
+    elementFingerprints.clear();
     elementIdCounter = 0;
 
-    const selector = [
-      'input', 'textarea', 'select', 'button', 'a[href]',
-      '[role="button"]', '[role="checkbox"]', '[role="textbox"]',
-      '[role="combobox"]', '[role="searchbox"]', '[role="option"]',
-      '[role="menuitem"]', '[role="tab"]', '[role="switch"]',
-      '[contenteditable="true"]', '[tabindex]:not([tabindex="-1"])',
-      '#indeedApplyButton', '[data-indeed-apply-joburl]'
-    ].join(',');
-
-    function getAllNodes(root) {
-      let list = [];
-      try {
-        list = Array.from(root.querySelectorAll(selector));
-        const all = root.querySelectorAll('*');
-        for (const el of all) {
-          if (el.shadowRoot) {
-            list = list.concat(getAllNodes(el.shadowRoot));
-          }
-        }
-      } catch (_) {}
-      return list;
+    if (annotate) {
+      clearSomAnnotations();
     }
 
-    const nodes = getAllNodes(document);
+    const prefix = frameId && frameId > 0 ? `og_f${frameId}_el_` : 'og_el_';
+    const openDialogs = Array.from(
+      document.querySelectorAll('[role="dialog"], dialog[open], [aria-modal="true"]')
+    ).filter(isElementVisible);
+    const dialogNodes = openDialogs.flatMap((d) => collectInteractiveNodes(d));
+    const rawNodes = [...dialogNodes, ...collectInteractiveNodes(document)];
+    const seenNodes = new Set();
     const results = [];
 
-    for (const node of nodes) {
-      elementIdCounter++;
-      const ogId = `og_el_${elementIdCounter}`;
-      node.setAttribute('data-opengravity-id', ogId);
-      elementRegistry.set(ogId, node);
+    for (const node of rawNodes) {
+      if (seenNodes.has(node)) continue;
+      seenNodes.add(node);
+
+      if (!isElementVisible(node)) continue;
 
       const rect = node.getBoundingClientRect();
-      const ariaLabel = node.getAttribute('aria-label') || '';
-      const innerText = (node.innerText?.trim() || node.textContent?.trim() || '').slice(0, 140);
-      const isClose = ariaLabel.toLowerCase().includes('close') || 
-                      (node.id || '').toLowerCase().includes('close') ||
-                      innerText.toLowerCase() === 'close' ||
-                      innerText.toLowerCase() === 'cancel';
+      // Skip tiny 1-4px dummy inputs inside custom select controls if the parent control is already captured
+      if (node.tagName === 'INPUT' && rect.width <= 6 && node.closest('[class*="select__control"], [class*="Select-control"]')) {
+        continue;
+      }
+
+      const inViewport =
+        rect.bottom > 0 &&
+        rect.right > 0 &&
+        rect.top < window.innerHeight &&
+        rect.left < window.innerWidth;
+
+      if (viewportOnly && !inViewport) continue;
+
+      elementIdCounter++;
+      const index = elementIdCounter;
+      const ogId = `${prefix}${index}`;
+      try {
+        node.setAttribute('data-opengravity-id', ogId);
+      } catch (_) {}
+      elementRegistry.set(ogId, node);
+
+      const ariaLabel = (node.getAttribute('aria-label') || '').trim();
+      const labelText = getAssociatedLabel(node);
+      const placeholder = (node.getAttribute('placeholder') || node.placeholder || '').trim();
+      const innerText = getCleanElementText(node);
+      const tagName = node.tagName.toLowerCase();
+      const isCustomSelect = Boolean(
+        node.matches?.('[class*="select__control"], [class*="Select-control"], [aria-haspopup="listbox"]')
+      );
+      const role = node.getAttribute('role') || (isCustomSelect ? 'combobox' : '');
+      const inputType = node.type ? String(node.type).toLowerCase() : '';
 
       const elementInfo = {
         elementId: ogId,
-        tagName: node.tagName.toLowerCase(),
-        type: node.type || node.getAttribute('role') || 'generic',
-        placeholder: node.placeholder || '',
+        index,
+        tagName,
+        type: inputType || role || tagName,
+        role: role || undefined,
         name: node.name || '',
         id: node.id || '',
-        value: (node.value !== undefined && node.value !== '') ? String(node.value).slice(0, 120) : innerText,
-        innerText,
-        labelText: getAssociatedLabel(node),
+        placeholder,
+        labelText,
         ariaLabel,
-        isCloseButton: isClose,
+        innerText,
+        value: getElementValue(node, innerText),
+        href: node.href || node.getAttribute('href') || undefined,
+        disabled: Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true'),
+        required: Boolean(node.required || node.getAttribute('aria-required') === 'true'),
+        validationMessage: node.validationMessage || undefined,
+        inViewport,
         bounds: {
           x: Math.round(rect.x),
           y: Math.round(rect.y),
           width: Math.round(rect.width),
           height: Math.round(rect.height)
-        },
-        isVisible: isElementVisible(node)
+        }
       };
 
-      if (queryFilter) {
-        const q = queryFilter.toLowerCase();
-        const matches = 
-          elementInfo.tagName.includes(q) ||
-          elementInfo.type.includes(q) ||
-          elementInfo.placeholder.toLowerCase().includes(q) ||
-          elementInfo.name.toLowerCase().includes(q) ||
-          elementInfo.id.toLowerCase().includes(q) ||
-          elementInfo.labelText.toLowerCase().includes(q) ||
-          elementInfo.ariaLabel.toLowerCase().includes(q) ||
-          elementInfo.innerText.toLowerCase().includes(q) ||
-          (elementInfo.value && String(elementInfo.value).toLowerCase().includes(q));
+      elementFingerprints.set(ogId, {
+        tagName,
+        type: elementInfo.type,
+        id: elementInfo.id,
+        name: elementInfo.name,
+        labelText,
+        ariaLabel,
+        placeholder,
+        innerText
+      });
 
-        if (!matches) continue;
+      if (queryFilter) {
+        const q = String(queryFilter).toLowerCase();
+        const searchable = [
+          elementInfo.elementId,
+          elementInfo.tagName,
+          elementInfo.type,
+          elementInfo.placeholder,
+          elementInfo.name,
+          elementInfo.id,
+          elementInfo.labelText,
+          elementInfo.ariaLabel,
+          elementInfo.innerText,
+          elementInfo.value
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+
+        if (!searchable.includes(q)) continue;
       }
 
       results.push(elementInfo);
+      if (limit > 0 && results.length >= limit) break;
+    }
+
+    if (annotate) {
+      renderSomBadges(results.filter((r) => r.inViewport));
     }
 
     return {
@@ -176,37 +340,286 @@
     };
   }
 
+  /* --------------------------------------------------------------------------
+     2. Hierarchical Semantic DOM Tree (GET_DOM_TREE)
+     -------------------------------------------------------------------------- */
+
+  function extractSemanticDomTree(params = {}) {
+    const maxDepth = params.maxDepth ?? 10;
+    const viewportOnly = Boolean(params.viewportOnly);
+    const maxLines = params.maxLines ?? 350;
+
+    // Ensure all interactive controls are indexed with fresh og_el_N IDs
+    findInteractiveElements('', false, viewportOnly, params._frameId ?? 0);
+
+    const lines = [];
+    const LANDMARK_TAGS = new Set([
+      'main', 'nav', 'header', 'footer', 'aside', 'section', 'article',
+      'form', 'dialog', 'table', 'thead', 'tbody', 'tr', 'ul', 'ol', 'li', 'details'
+    ]);
+    const HEADING_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
+    function walk(node, depth) {
+      if (!node || lines.length >= maxLines || depth > maxDepth) return;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
+        if (text.length > 1) {
+          const parentTag = node.parentElement?.tagName?.toLowerCase();
+          if (parentTag && !['script', 'style', 'noscript', 'svg'].includes(parentTag)) {
+            if (!node.parentElement?.hasAttribute('data-opengravity-id')) {
+              lines.push(`${'  '.repeat(depth)}"${text.slice(0, 140)}"`);
+            }
+          }
+        }
+        return;
+      }
+
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const el = node;
+      const tag = el.tagName.toLowerCase();
+      if (['script', 'style', 'noscript', 'svg', 'path', 'meta', 'link'].includes(tag)) return;
+      if (el.className && typeof el.className === 'string' && el.className.includes('opengravity-')) return;
+      if (!isElementVisible(el)) return;
+
+      if (viewportOnly) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > window.innerHeight) return;
+      }
+
+      const ogId = el.getAttribute('data-opengravity-id');
+      const role = el.getAttribute('role') || '';
+      const indent = '  '.repeat(depth);
+
+      if (ogId) {
+        const label = getAssociatedLabel(el) || el.getAttribute('aria-label') || getCleanElementText(el) || el.placeholder || '';
+        const val = getElementValue(el, '');
+        const labelPart = label ? ` "${label.slice(0, 80)}"` : '';
+        const valPart = val && val !== label ? ` val="${val.slice(0, 60)}"` : '';
+        lines.push(`${indent}[${ogId}] <${tag}${role ? ` role="${role}"` : ''}${labelPart}${valPart}>`);
+        return;
+      }
+
+      if (HEADING_TAGS.has(tag)) {
+        const hText = getCleanElementText(el);
+        if (hText) {
+          const hashes = '#'.repeat(Number(tag[1]) || 2);
+          lines.push(`${indent}${hashes} ${hText}`);
+        }
+        return;
+      }
+
+      const isLandmark = LANDMARK_TAGS.has(tag) || ['dialog', 'alertdialog', 'navigation', 'main', 'region', 'row', 'grid'].includes(role);
+      const nextDepth = isLandmark ? depth + 1 : depth;
+
+      if (isLandmark) {
+        const aria = el.getAttribute('aria-label') || el.id || '';
+        lines.push(`${indent}[${role || tag}${aria ? ` "${aria}"` : ''}]`);
+      }
+
+      if (el.shadowRoot) {
+        for (const child of el.shadowRoot.childNodes) {
+          walk(child, nextDepth);
+        }
+      }
+      for (const child of el.childNodes) {
+        walk(child, nextDepth);
+      }
+    }
+
+    walk(document.body || document.documentElement, 0);
+
+    return {
+      title: document.title,
+      url: window.location.href,
+      lineCount: lines.length,
+      tree: lines.join('\n')
+    };
+  }
+
+  function getElementBounds(elementId) {
+    const node = getElementByOgId(elementId);
+    if (!node) throw new Error(`Element '${elementId}' not found on page`);
+    const rect = node.getBoundingClientRect();
+    return {
+      elementId,
+      tagName: node.tagName.toLowerCase(),
+      bounds: {
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        centerX: Math.round(rect.x + rect.width / 2),
+        centerY: Math.round(rect.y + rect.height / 2)
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     3. Post-Action DOM Settle & State-Transition Diffs ("Auto-Wait")
+     -------------------------------------------------------------------------- */
+
+  function captureStateSnapshot() {
+    return {
+      url: window.location.href,
+      title: document.title,
+      dialogsCount: document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]').length,
+      interactiveCount: document.querySelectorAll(INTERACTIVE_SELECTOR).length
+    };
+  }
+
+  function waitForDomSettleAndDiff(beforeSnapshot, quietWindowMs = 35, maxWaitMs = 350) {
+    return new Promise((resolve) => {
+      const startTime = Date.now();
+      let mutationsCount = 0;
+      let quietTimer = null;
+      let maxTimer = null;
+
+      const finish = () => {
+        if (quietTimer) clearTimeout(quietTimer);
+        if (maxTimer) clearTimeout(maxTimer);
+        observer.disconnect();
+
+        const afterDialogs = document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]').length;
+        const afterInteractive = document.querySelectorAll(INTERACTIVE_SELECTOR).length;
+        const invalidFields = Array.from(document.querySelectorAll('input:invalid, select:invalid, textarea:invalid, [aria-invalid="true"]'))
+          .filter(isElementVisible)
+          .slice(0, 5)
+          .map((el) => el.validationMessage || getAssociatedLabel(el) || el.name || 'invalid field');
+
+        const urlChanged = window.location.href !== beforeSnapshot.url;
+        const delta = afterInteractive - beforeSnapshot.interactiveCount;
+        let activeFormElements = undefined;
+        if (urlChanged || Math.abs(delta) >= 2 || afterDialogs > beforeSnapshot.dialogsCount) {
+          const fresh = findInteractiveElements('', false, true, 0, 35);
+          activeFormElements = fresh.elements.map(
+            (e) => `[${e.elementId}] <${e.tagName} type="${e.type}"${e.labelText ? ` label="${e.labelText.slice(0, 45)}"` : ''}${e.innerText ? ` text="${e.innerText.slice(0, 35)}"` : ''}>`
+          );
+        }
+
+        resolve({
+          settleTimeMs: Date.now() - startTime,
+          mutationsObserved: mutationsCount,
+          urlChanged,
+          currentUrl: window.location.href,
+          dialogOpened: afterDialogs > beforeSnapshot.dialogsCount,
+          interactiveCountDelta: delta,
+          validationErrors: invalidFields,
+          activeFormElements
+        });
+      };
+
+      const observer = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          if (m.target && m.target.className && String(m.target.className).includes('opengravity-')) continue;
+          mutationsCount++;
+        }
+        if (mutationsCount > 0) {
+          if (quietTimer) clearTimeout(quietTimer);
+          quietTimer = setTimeout(finish, quietWindowMs);
+        }
+      });
+
+      try {
+        observer.observe(document.documentElement, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['open', 'aria-expanded', 'aria-hidden', 'aria-invalid', 'disabled', 'class']
+        });
+      } catch (_) {
+        return finish();
+      }
+
+      quietTimer = setTimeout(finish, quietWindowMs);
+      maxTimer = setTimeout(finish, maxWaitMs);
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+     4. Set-of-Marks (SoM), Inspection & Diagnostics
+     -------------------------------------------------------------------------- */
+
+  function annotateElementsOnScreen(queryFilter = '', frameId = 0) {
+    const res = findInteractiveElements(queryFilter, true, true, frameId);
+    return {
+      annotatedCount: res.count,
+      elements: res.elements
+    };
+  }
+
+  function renderSomBadges(elements) {
+    clearSomAnnotations();
+    const container = document.createElement('div');
+    container.className = 'opengravity-som-container';
+
+    for (const el of elements) {
+      const { x, y, width, height } = el.bounds;
+      if (width < 4 || height < 4) continue;
+
+      const box = document.createElement('div');
+      box.className = 'opengravity-som-box';
+      box.style.left = `${x}px`;
+      box.style.top = `${y}px`;
+      box.style.width = `${width}px`;
+      box.style.height = `${height}px`;
+
+      const tag = document.createElement('div');
+      tag.className = 'opengravity-som-tag';
+      tag.textContent = `${el.index}`;
+      box.appendChild(tag);
+      container.appendChild(box);
+    }
+
+    document.documentElement.appendChild(container);
+    somContainer = container;
+  }
+
+  function clearSomAnnotations() {
+    if (somContainer) {
+      somContainer.remove();
+      somContainer = null;
+    }
+    document.querySelectorAll('.opengravity-som-container').forEach((n) => n.remove());
+  }
+
   function inspectDom() {
     const interactive = findInteractiveElements();
     return {
       title: document.title,
       url: window.location.href,
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
+      scrollX: Math.round(window.scrollX),
+      scrollY: Math.round(window.scrollY),
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
+      documentHeight: document.documentElement.scrollHeight,
       interactiveElementCount: interactive.count,
-      topElements: interactive.elements.slice(0, 35)
+      topElements: interactive.elements.slice(0, 40)
     };
   }
 
-  function extractPageText(maxLength = 6000) {
-    // Extract readable headings, paragraphs, and list items
-    const elements = document.querySelectorAll('h1, h2, h3, h4, p, li, blockquote, [role="heading"]');
+  function extractPageText(maxLength = 8000) {
+    const elements = document.querySelectorAll(
+      'h1, h2, h3, h4, h5, p, li, pre, code, blockquote, td, th, article, section > div, [role="heading"]'
+    );
     const lines = [];
+    const seenText = new Set();
     let currentLength = 0;
 
     for (const el of elements) {
       if (!isElementVisible(el)) continue;
-      const text = (el.innerText || el.textContent || '').trim();
-      if (!text || text.length < 2) continue;
+      if (el.tagName === 'DIV' && el.querySelector('p, h1, h2, h3, li')) continue;
+
+      const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text || text.length < 2 || seenText.has(text)) continue;
+      seenText.add(text);
 
       let prefix = '';
       const tag = el.tagName.toLowerCase();
       if (tag === 'h1') prefix = '# ';
       else if (tag === 'h2') prefix = '## ';
       else if (tag === 'h3') prefix = '### ';
-      else if (tag === 'li') prefix = '• ';
+      else if (tag === 'h4' || tag === 'h5') prefix = '#### ';
+      else if (tag === 'li') prefix = '- ';
 
       const line = `${prefix}${text}`;
       if (currentLength + line.length > maxLength) break;
@@ -222,39 +635,152 @@
     };
   }
 
+  function extractStructuredData(params = {}) {
+    const maxTables = params.maxTables ?? 10;
+    const maxLinks = params.maxLinks ?? 50;
+
+    const tables = Array.from(document.querySelectorAll('table'))
+      .filter(isElementVisible)
+      .slice(0, maxTables)
+      .map((table, idx) => {
+        const headers = Array.from(table.querySelectorAll('thead th, tr:first-child th')).map((th) =>
+          (th.innerText || th.textContent || '').replace(/\s+/g, ' ').trim()
+        );
+        const rows = Array.from(table.querySelectorAll('tbody tr, tr'))
+          .slice(headers.length > 0 ? 0 : 1, 50)
+          .map((tr) => {
+            const cells = Array.from(tr.querySelectorAll('td, th')).map((td) =>
+              (td.innerText || td.textContent || '').replace(/\s+/g, ' ').trim()
+            );
+            if (headers.length > 0 && cells.length === headers.length) {
+              const obj = {};
+              headers.forEach((h, i) => {
+                obj[h || `col_${i + 1}`] = cells[i];
+              });
+              return obj;
+            }
+            return cells;
+          })
+          .filter((r) => (Array.isArray(r) ? r.length > 0 : Object.keys(r).length > 0));
+
+        return { tableIndex: idx + 1, headers, rowCount: rows.length, rows };
+      });
+
+    const forms = Array.from(document.querySelectorAll('form'))
+      .filter(isElementVisible)
+      .map((form, idx) => {
+        const fields = Array.from(form.querySelectorAll('input:not([type="hidden"]), select, textarea'))
+          .filter(isElementVisible)
+          .map((input) => ({
+            elementId: input.getAttribute('data-opengravity-id') || undefined,
+            name: input.name || input.id || '',
+            type: input.type || input.tagName.toLowerCase(),
+            label: getAssociatedLabel(input),
+            value: getElementValue(input, ''),
+            required: Boolean(input.required || input.getAttribute('aria-required') === 'true'),
+            valid: input.checkValidity ? input.checkValidity() : true,
+            validationMessage: input.validationMessage || undefined
+          }));
+        return { formIndex: idx + 1, id: form.id || undefined, action: form.action || undefined, fields };
+      });
+
+    const headings = Array.from(document.querySelectorAll('h1, h2, h3'))
+      .filter(isElementVisible)
+      .slice(0, 40)
+      .map((h) => ({
+        level: h.tagName.toLowerCase(),
+        text: (h.innerText || h.textContent || '').replace(/\s+/g, ' ').trim()
+      }))
+      .filter((h) => h.text.length > 0);
+
+    const links = Array.from(document.querySelectorAll('a[href]'))
+      .filter(isElementVisible)
+      .slice(0, maxLinks)
+      .map((a) => ({
+        elementId: a.getAttribute('data-opengravity-id') || undefined,
+        text: (a.innerText || a.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 100),
+        href: a.href
+      }))
+      .filter((l) => l.text && l.href && !l.href.startsWith('javascript:'));
+
+    return {
+      title: document.title,
+      url: window.location.href,
+      headings,
+      tables,
+      forms,
+      links
+    };
+  }
+
+  function getPageDiagnostics() {
+    const failedResources = [];
+    try {
+      const resources = performance.getEntriesByType('resource') || [];
+      for (const res of resources.slice(-100)) {
+        if (res.responseStatus && res.responseStatus >= 400) {
+          failedResources.push({
+            url: res.name,
+            initiatorType: res.initiatorType,
+            status: res.responseStatus,
+            durationMs: Math.round(res.duration)
+          });
+        }
+      }
+    } catch (_) {}
+
+    const invalidFields = Array.from(document.querySelectorAll('input, select, textarea, [aria-invalid="true"]'))
+      .filter(
+        (el) =>
+          isElementVisible(el) &&
+          ((el.checkValidity && !el.checkValidity()) || el.getAttribute('aria-invalid') === 'true')
+      )
+      .map((el) => ({
+        elementId: el.getAttribute('data-opengravity-id') || el.id || el.name,
+        label: getAssociatedLabel(el),
+        validationMessage: el.validationMessage || 'aria-invalid=true'
+      }));
+
+    return {
+      url: window.location.href,
+      runtimeErrors: pageDiagnostics,
+      failedNetworkResources: failedResources,
+      invalidFormFields: invalidFields
+    };
+  }
+
   /* --------------------------------------------------------------------------
-     2. Virtual AI Cursor & Screen Roaming
+     5. Virtual SVG Cursor & Screen Roaming
      -------------------------------------------------------------------------- */
 
   function getOrCreateVirtualCursor() {
-    if (!virtualCursorElement || !document.body.contains(virtualCursorElement)) {
+    if (!virtualCursorElement || !document.documentElement.contains(virtualCursorElement)) {
       const cursor = document.createElement('div');
       cursor.className = 'opengravity-virtual-cursor';
       cursor.innerHTML = `
-        <div class="opengravity-virtual-cursor-arrow"></div>
-        <div class="opengravity-virtual-cursor-dot"></div>
-        <div class="opengravity-virtual-cursor-label">AI Agent</div>
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M4 3L19.5 11.2L12.2 13.4L9.5 20.5L4 3Z" fill="#10B981" stroke="#0F172A" stroke-width="1.75" stroke-linejoin="round"/>
+        </svg>
+        <div class="opengravity-virtual-cursor-label">READY</div>
       `;
-      document.body.appendChild(cursor);
+      document.documentElement.appendChild(cursor);
       virtualCursorElement = cursor;
     }
     return virtualCursorElement;
   }
 
-  function moveVirtualCursor(targetX, targetY, labelText = 'Roaming') {
-    const x = Math.max(10, Math.min(window.innerWidth - 30, targetX ?? Math.round(window.innerWidth / 2)));
-    const y = Math.max(10, Math.min(window.innerHeight - 30, targetY ?? Math.round(window.innerHeight / 2)));
+  function moveVirtualCursor(targetX, targetY, labelText = 'MOVE') {
+    const x = Math.max(4, Math.min(window.innerWidth - 16, Math.round(targetX ?? window.innerWidth / 2)));
+    const y = Math.max(4, Math.min(window.innerHeight - 16, Math.round(targetY ?? window.innerHeight / 2)));
 
     const cursor = getOrCreateVirtualCursor();
-    cursor.style.left = `${x}px`;
-    cursor.style.top = `${y}px`;
+    cursor.style.transform = `translate3d(${x}px, ${y}px, 0)`;
 
     const label = cursor.querySelector('.opengravity-virtual-cursor-label');
     if (label) {
-      label.innerText = `AI: ${labelText} (${x}, ${y})`;
+      label.textContent = `${labelText} · ${x},${y}`;
     }
 
-    // Trigger mousemove on element under cursor
     const el = document.elementFromPoint(x, y);
     if (el) {
       el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y, view: window }));
@@ -268,321 +794,952 @@
   }
 
   async function hoverElement(elementId) {
-    const node = getElementByOgId(elementId);
+    const { node, healed } = resolveNodeWithHealing(elementId);
     if (!node) throw new Error(`Element '${elementId}' not found on page`);
 
-    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    await new Promise(r => setTimeout(r, 200));
-
+    await ensureInViewport(node);
     const rect = node.getBoundingClientRect();
     const centerX = Math.round(rect.x + rect.width / 2);
     const centerY = Math.round(rect.y + rect.height / 2);
 
-    moveVirtualCursor(centerX, centerY, `Hovering <${node.tagName.toLowerCase()}>`);
-    highlightElement(node, `AI Hover: <${node.tagName.toLowerCase()}>`);
+    moveVirtualCursor(centerX, centerY, `HOVER ${elementId}`);
+    highlightElement(node, `${elementId} · <${node.tagName.toLowerCase()}>`);
 
-    // Dispatch hover events sequence
-    node.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, cancelable: true, view: window, clientX: centerX, clientY: centerY }));
-    node.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, cancelable: true, view: window, clientX: centerX, clientY: centerY }));
-    node.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false, cancelable: true, view: window, clientX: centerX, clientY: centerY }));
-    node.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false, cancelable: true, view: window, clientX: centerX, clientY: centerY }));
+    const eventInit = { bubbles: true, cancelable: true, view: window, clientX: centerX, clientY: centerY };
+    node.dispatchEvent(new PointerEvent('pointerover', eventInit));
+    node.dispatchEvent(new MouseEvent('mouseover', eventInit));
+    node.dispatchEvent(new PointerEvent('pointerenter', { ...eventInit, bubbles: false }));
+    node.dispatchEvent(new MouseEvent('mouseenter', { ...eventInit, bubbles: false }));
 
     return {
       elementId,
+      healed,
       success: true,
-      bounds: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) }
+      bounds: {
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      }
     };
   }
 
-  function spawnClickRipple(x, y) {
+  function spawnClickRipple(clientX, clientY) {
     const ripple = document.createElement('div');
     ripple.className = 'opengravity-click-ripple';
-    ripple.style.left = `${x + window.scrollX}px`;
-    ripple.style.top = `${y + window.scrollY}px`;
-    document.body.appendChild(ripple);
-    setTimeout(() => ripple.remove(), 700);
+    ripple.style.left = `${clientX}px`;
+    ripple.style.top = `${clientY}px`;
+    document.documentElement.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 500);
   }
 
   /* --------------------------------------------------------------------------
-     3. Human-Paced Actions: Click, Type, Keypress, Select
+     6. Destructive Action Approval Banner & Domain Security
      -------------------------------------------------------------------------- */
 
-  async function clickElement(elementId) {
-    const node = getElementByOgId(elementId);
+  function isRestrictedDomain() {
+    const host = (window.location.hostname || '').toLowerCase();
+    return RESTRICTED_HOSTS.some((r) => host === r || host.endsWith(`.${r}`));
+  }
+
+  function promptUserForApproval(actionLabel) {
+    return new Promise((resolve) => {
+      const existing = document.querySelector('.opengravity-approval-banner');
+      if (existing) existing.remove();
+
+      const banner = document.createElement('div');
+      banner.className = 'opengravity-approval-banner';
+      banner.innerHTML = `
+        <div class="opengravity-approval-title">OPENGRAVITY SAFETY GATE</div>
+        <div class="opengravity-approval-desc">Agent requested sensitive action: <strong>${actionLabel.replace(/</g, '&lt;')}</strong></div>
+        <div class="opengravity-approval-actions">
+          <button class="opengravity-approval-btn deny">Block</button>
+          <button class="opengravity-approval-btn allow">Allow</button>
+        </div>
+      `;
+
+      banner.querySelector('.allow').addEventListener('click', () => {
+        banner.remove();
+        resolve(true);
+      });
+      banner.querySelector('.deny').addEventListener('click', () => {
+        banner.remove();
+        resolve(false);
+      });
+
+      document.documentElement.appendChild(banner);
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+     7. Interaction Actions with Auto-Wait & State-Diff
+     -------------------------------------------------------------------------- */
+
+  async function clickElement(elementId, options = {}) {
+    const { node, healed } = resolveNodeWithHealing(elementId);
     if (!node) throw new Error(`Element '${elementId}' not found on page`);
 
-    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    await new Promise(r => setTimeout(r, 250));
-
+    await ensureInViewport(node);
     const rect = node.getBoundingClientRect();
-    const clickX = Math.round(rect.x + (rect.width > 0 ? rect.width / 2 : 5));
-    const clickY = Math.round(rect.y + (rect.height > 0 ? rect.height / 2 : 5));
+    const clickX = Math.round(rect.x + (rect.width > 0 ? rect.width / 2 : 4));
+    const clickY = Math.round(rect.y + (rect.height > 0 ? rect.height / 2 : 4));
 
-    moveVirtualCursor(clickX, clickY, `Clicking`);
-    highlightElement(node, `Click`);
+    const labelSummary = getAssociatedLabel(node) || node.getAttribute('aria-label') || getCleanElementText(node);
+    if (options.confirmDestructive && DESTRUCTIVE_PATTERNS.test(labelSummary)) {
+      const approved = await promptUserForApproval(labelSummary);
+      if (!approved) {
+        throw new Error(`User blocked destructive action on '${labelSummary}'`);
+      }
+    }
+
+    moveVirtualCursor(clickX, clickY, `CLICK ${elementId}`);
+    highlightElement(node, `CLICK · ${elementId}`);
     spawnClickRipple(clickX, clickY);
 
-    node.focus();
-    node.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, view: window, clientX: clickX, clientY: clickY }));
-    node.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window, clientX: clickX, clientY: clickY }));
-    node.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, view: window, clientX: clickX, clientY: clickY }));
-    node.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window, clientX: clickX, clientY: clickY }));
+    const beforeSnap = captureStateSnapshot();
+
+    const eventInit = {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      clientX: clickX,
+      clientY: clickY,
+      button: 0,
+      buttons: 1
+    };
+
+    node.dispatchEvent(new PointerEvent('pointerdown', eventInit));
+    node.dispatchEvent(new MouseEvent('mousedown', eventInit));
+    if (typeof node.focus === 'function') {
+      node.focus({ preventScroll: true });
+    }
+    node.dispatchEvent(new PointerEvent('pointerup', { ...eventInit, buttons: 0 }));
+    node.dispatchEvent(new MouseEvent('mouseup', { ...eventInit, buttons: 0 }));
     node.click();
 
-    // Check if it's a link or form submit
-    const href = node.href || node.getAttribute('href') || node.closest('a')?.href;
-    if (href && href.startsWith('http')) {
-      setTimeout(() => {
-        if (window.location.href !== href) {
-          window.location.href = href;
-        }
-      }, 300);
-    }
+    const href = node.href || node.getAttribute('href') || node.closest('a')?.href || null;
+    const effects = await waitForDomSettleAndDiff(beforeSnap);
 
     return {
       elementId,
+      healed,
       success: true,
-      tagName: node.tagName,
-      href: href || null
+      tagName: node.tagName.toLowerCase(),
+      href,
+      coordinates: { x: clickX, y: clickY },
+      effects
     };
   }
 
   async function clickCoordinates(x, y) {
-    const targetX = x ?? 100;
-    const targetY = y ?? 100;
+    const targetX = Math.round(x ?? window.innerWidth / 2);
+    const targetY = Math.round(y ?? window.innerHeight / 2);
 
-    moveVirtualCursor(targetX, targetY, `Click (${targetX}, ${targetY})`);
+    moveVirtualCursor(targetX, targetY, `CLICK`);
     spawnClickRipple(targetX, targetY);
 
+    const beforeSnap = captureStateSnapshot();
     const el = document.elementFromPoint(targetX, targetY) || document.body;
-    el.focus();
-    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, view: window, clientX: targetX, clientY: targetY }));
-    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window, clientX: targetX, clientY: targetY }));
-    el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, view: window, clientX: targetX, clientY: targetY }));
-    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window, clientX: targetX, clientY: targetY }));
+    const eventInit = {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      clientX: targetX,
+      clientY: targetY,
+      button: 0,
+      buttons: 1
+    };
+
+    el.dispatchEvent(new PointerEvent('pointerdown', eventInit));
+    el.dispatchEvent(new MouseEvent('mousedown', eventInit));
+    if (typeof el.focus === 'function') {
+      el.focus({ preventScroll: true });
+    }
+    el.dispatchEvent(new PointerEvent('pointerup', { ...eventInit, buttons: 0 }));
+    el.dispatchEvent(new MouseEvent('mouseup', { ...eventInit, buttons: 0 }));
     el.click();
+
+    const effects = await waitForDomSettleAndDiff(beforeSnap);
 
     return {
       success: true,
       x: targetX,
       y: targetY,
-      clickedTag: el.tagName.toLowerCase()
+      clickedTag: el.tagName.toLowerCase(),
+      effects
     };
   }
 
+  function setReactCompatibleValue(el, value, inputType = 'insertText', dataChar = null) {
+    if (el.isContentEditable) {
+      el.innerText = value;
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data: dataChar ?? value }));
+      return;
+    }
+
+    const previousValue = el.value;
+    const proto =
+      el instanceof HTMLTextAreaElement
+        ? window.HTMLTextAreaElement.prototype
+        : el instanceof HTMLSelectElement
+        ? window.HTMLSelectElement.prototype
+        : window.HTMLInputElement.prototype;
+
+    const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (descriptor && descriptor.set) {
+      descriptor.set.call(el, value);
+    } else {
+      el.value = value;
+    }
+
+    const tracker = el._valueTracker;
+    if (tracker) {
+      tracker.setValue(previousValue);
+    }
+
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, inputType, data: dataChar }));
+  }
+
   async function typeTextInElement(elementId, text, options = {}) {
-    const node = getElementByOgId(elementId);
+    const { node, healed } = resolveNodeWithHealing(elementId);
     if (!node) throw new Error(`Element '${elementId}' not found on page`);
 
-    const delayMs = options.delayMs ?? 35; // Human typing pace
+    const strText = String(text ?? '');
+    const delayMs = options.delayMs ?? 0;
     const clearBefore = options.clearBefore ?? true;
     const submitAfter = options.submitAfter ?? false;
 
-    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    await new Promise(r => setTimeout(r, 200));
-
+    await ensureInViewport(node);
     const rect = node.getBoundingClientRect();
-    moveVirtualCursor(Math.round(rect.x + 10), Math.round(rect.y + 10), `Typing`);
-    highlightElement(node, `Typing`);
-    node.focus();
+    moveVirtualCursor(
+      Math.round(rect.x + Math.min(24, rect.width / 2)),
+      Math.round(rect.y + rect.height / 2),
+      `TYPE ${elementId}`
+    );
+    highlightElement(node, `TYPE · ${elementId}`);
+    node.focus({ preventScroll: true });
 
-    function setNativeValue(el, val) {
-      if (el.isContentEditable) {
-        el.innerText = val;
-        el.dispatchEvent(new InputEvent('input', { bubbles: true, data: val }));
-        return;
-      }
-      const proto = el instanceof HTMLTextAreaElement ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
-      const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
-      if (descriptor && descriptor.set) {
-        descriptor.set.call(el, val);
-      } else {
-        el.value = val;
-      }
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    const beforeSnap = captureStateSnapshot();
 
     if (clearBefore) {
-      setNativeValue(node, '');
+      setReactCompatibleValue(node, '', 'deleteContentBackward', null);
     }
 
-    if (delayMs > 0 && typeof text === 'string' && text.length > 0) {
-      // Natural human-like keystroke by keystroke typing
-      let currentVal = clearBefore ? '' : (node.isContentEditable ? (node.innerText || '') : (node.value || ''));
-      for (let i = 0; i < text.length; i++) {
-        const char = text[i];
+    if (delayMs > 0 && strText.length > 0) {
+      let currentVal = clearBefore ? '' : node.isContentEditable ? node.innerText || '' : node.value || '';
+      for (let i = 0; i < strText.length; i++) {
+        const char = strText[i];
         currentVal += char;
-        
-        node.dispatchEvent(new KeyboardEvent('keydown', { key: char, bubbles: true }));
-        node.dispatchEvent(new KeyboardEvent('keypress', { key: char, bubbles: true }));
 
-        setNativeValue(node, currentVal);
+        node.dispatchEvent(new KeyboardEvent('keydown', { key: char, bubbles: true, cancelable: true }));
+        node.dispatchEvent(new KeyboardEvent('keypress', { key: char, bubbles: true, cancelable: true }));
+        setReactCompatibleValue(node, currentVal, 'insertText', char);
+        node.dispatchEvent(new KeyboardEvent('keyup', { key: char, bubbles: true, cancelable: true }));
 
-        node.dispatchEvent(new InputEvent('input', { bubbles: true, data: char }));
-        node.dispatchEvent(new KeyboardEvent('keyup', { key: char, bubbles: true }));
-
-        const jitter = Math.floor(Math.random() * (delayMs * 0.4));
-        await new Promise(r => setTimeout(r, delayMs + jitter));
+        const jitter = Math.floor(Math.random() * Math.max(4, delayMs * 0.35));
+        await new Promise((r) => setTimeout(r, delayMs + jitter));
       }
-      node.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
-      // Fast paste mode
-      setNativeValue(node, text);
+      setReactCompatibleValue(node, strText, 'insertFromPaste', strText);
     }
 
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+
+    let effects = undefined;
     if (submitAfter) {
-      await new Promise(r => setTimeout(r, 300));
-      if (node.form) {
-        node.form.requestSubmit ? node.form.requestSubmit() : node.form.submit();
-      } else {
-        node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
-      }
+      await new Promise((r) => setTimeout(r, 100));
+      await pressKeyOnElement(elementId, 'Enter');
+      effects = await waitForDomSettleAndDiff(beforeSnap);
     }
 
     return {
       elementId,
+      healed,
       success: true,
-      currentValue: node.value || node.innerText
+      currentValue: node.isContentEditable ? node.innerText : node.value,
+      effects
     };
   }
 
   async function pressKeyOnElement(elementId, key = 'Enter') {
-    let target = elementId ? getElementByOgId(elementId) : document.activeElement;
-    if (!target) target = document.body;
+    const resolved = elementId ? resolveNodeWithHealing(elementId).node : document.activeElement;
+    const target = resolved || document.body;
 
-    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-    target.dispatchEvent(new KeyboardEvent('keypress', { key, bubbles: true, cancelable: true }));
-    target.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }));
+    const keyMap = {
+      Enter: 13,
+      Tab: 9,
+      Escape: 27,
+      Backspace: 8,
+      ArrowDown: 40,
+      ArrowUp: 38,
+      ArrowLeft: 37,
+      ArrowRight: 39,
+      ' ': 32
+    };
+    const keyCode = keyMap[key] || key.charCodeAt(0) || 0;
+    const eventInit = { key, code: key, keyCode, which: keyCode, bubbles: true, cancelable: true };
+
+    target.dispatchEvent(new KeyboardEvent('keydown', eventInit));
+    target.dispatchEvent(new KeyboardEvent('keypress', eventInit));
+    target.dispatchEvent(new KeyboardEvent('keyup', eventInit));
 
     if (key === 'Enter' && target.form) {
-      target.form.requestSubmit ? target.form.requestSubmit() : target.form.submit();
+      if (typeof target.form.requestSubmit === 'function') {
+        target.form.requestSubmit();
+      } else {
+        target.form.submit();
+      }
     }
 
     return { success: true, key, targetTag: target.tagName.toLowerCase() };
   }
 
-  async function selectOption(elementId, optionValueOrText) {
-    const node = getElementByOgId(elementId);
-    if (!node) throw new Error(`Element '${elementId}' not found on page`);
+  function matchOptionByQuery(options, rawQuery) {
+    if (!options || options.length === 0) return null;
+    const normalize = (s) =>
+      String(s || '')
+        .replace(/[\u{1F1E6}-\u{1F1FF}]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
 
-    const query = String(optionValueOrText || '').toLowerCase();
-    highlightElement(node, `Selecting Option`);
+    const q = normalize(rawQuery);
+    if (!q) return options[0];
 
-    // Case 1: Standard HTML <select>
-    if (node.tagName.toLowerCase() === 'select') {
-      const options = Array.from(node.options);
-      let match = options.find(o => o.value.toLowerCase() === query || o.text.toLowerCase().includes(query));
-      if (!match && options.length > 1) match = options[1]; // Pick first valid if not matched
-
-      if (match) {
-        node.value = match.value;
-        node.dispatchEvent(new Event('change', { bubbles: true }));
-        return { success: true, selectedValue: match.value, selectedText: match.text };
-      }
-    }
-
-    // Case 2: Modern Custom Dropdown (React-Select, HeadlessUI, Combobox)
-    node.click();
-    await new Promise(r => setTimeout(r, 300));
-
-    // Look for floating option elements
-    const floatingOptions = Array.from(document.querySelectorAll('[role="option"], [class*="option"], .select__option, li'));
-    let matchedOption = floatingOptions.find(opt => (opt.innerText || opt.textContent || '').toLowerCase().includes(query));
-
-    if (matchedOption) {
-      matchedOption.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      matchedOption.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
-      matchedOption.click();
-      return { success: true, selectedText: matchedOption.innerText?.trim() };
-    }
-
-    return { success: false, message: `Option '${optionValueOrText}' not found in dropdown list.` };
-  }
-
-  /* --------------------------------------------------------------------------
-     4. Smart Form Autofill & Fallbacks
-     -------------------------------------------------------------------------- */
-
-  function autofillCandidateForm(profile = {}) {
-    const defaultProfile = {
-      firstName: "Alex",
-      lastName: "Smith",
-      email: "alex.smith@example.com",
-      phone: "+44 7000 000000",
-      location: "London, UK",
-      github: "https://github.com/example-profile",
-      linkedin: "https://www.linkedin.com/in/example-profile",
-      school: "University",
-      degree: "BSc Software Engineering",
-      gradYear: "2027",
-      ...profile
+    const synonymMap = {
+      'united kingdom': ['united kingdom', 'uk', 'great britain', 'england', 'london, uk'],
+      uk: ['uk', 'united kingdom', 'great britain'],
+      'bachelor': ["bachelor's degree", 'bachelor', 'bsc', 'b.sc', 'undergraduate', 'ba / bsc'],
+      "bachelor's": ["bachelor's degree", 'bachelor', 'bsc', 'undergraduate'],
+      bsc: ["bachelor's degree", 'bachelor', 'bsc', 'undergraduate'],
+      'master': ["master's degree", 'master', 'msc', 'm.sc', 'postgraduate'],
+      "master's": ["master's degree", 'master', 'msc', 'postgraduate'],
+      'back-end': ['software engineering', 'back-end', 'backend', 'full-stack', 'fullstack', 'general software', 'engineering'],
+      backend: ['software engineering', 'back-end', 'backend', 'full-stack', 'fullstack', 'general software', 'engineering'],
+      c2: ['c2', 'native', 'proficient', 'fluent', 'c2 (proficient)'],
+      native: ['native', 'c2', 'proficient', 'fluent']
     };
 
-    const inputs = Array.from(document.querySelectorAll('input, select, textarea'));
-    let filledCount = 0;
+    const candidateQueries = [q, ...(synonymMap[q] || [])];
+    const scored = options.map((opt) => {
+      const text = normalize(opt.innerText || opt.textContent || opt.label || opt.value || '');
+      const val = normalize(opt.value || '');
+      return { opt, text, val };
+    });
 
-    for (const input of inputs) {
-      const id = (input.id || '').toLowerCase();
-      const name = (input.name || '').toLowerCase();
-      const label = (input.labels?.[0]?.innerText || input.closest('label')?.innerText || input.getAttribute('aria-label') || '').toLowerCase();
-      const autocomplete = (input.autocomplete || '').toLowerCase();
-
-      function setValue(val) {
-        input.focus();
-        input.value = val;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        filledCount++;
-      }
-
-      if (id.includes('first') || name.includes('first') || label.includes('first') || autocomplete.includes('given-name') || label.includes('forename')) {
-        setValue(defaultProfile.firstName);
-      } else if (id.includes('last') || name.includes('last') || label.includes('last') || label.includes('surname') || autocomplete.includes('family-name')) {
-        setValue(defaultProfile.lastName);
-      } else if (id.includes('fullname') || name.includes('fullname') || label.includes('full name')) {
-        setValue(`${defaultProfile.firstName} ${defaultProfile.lastName}`);
-      } else if (id.includes('email') || name.includes('email') || label.includes('email')) {
-        setValue(defaultProfile.email);
-      } else if (id.includes('phone') || name.includes('phone') || label.includes('phone') || label.includes('mobile') || label.includes('tel')) {
-        setValue(defaultProfile.phone);
-      } else if (id.includes('github') || name.includes('github') || label.includes('github') || label.includes('git')) {
-        setValue(defaultProfile.github);
-      } else if (id.includes('linkedin') || name.includes('linkedin') || label.includes('linkedin')) {
-        setValue(defaultProfile.linkedin);
-      } else if (id.includes('city') || id.includes('location') || label.includes('city') || label.includes('location')) {
-        setValue(defaultProfile.location);
-      }
+    for (const cq of candidateQueries) {
+      const exact = scored.find((item) => item.text === cq || (item.val && item.val === cq));
+      if (exact) return exact.opt;
     }
 
-    return { success: true, filledCount, totalInputs: inputs.length };
+    for (const cq of candidateQueries) {
+      const escaped = cq.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const wordRe = new RegExp(`(?:^|\\b)${escaped}(?:\\b|$)`, 'i');
+      const wordMatch = scored.find((item) => wordRe.test(item.text));
+      if (wordMatch) return wordMatch.opt;
+    }
+
+    for (const cq of candidateQueries) {
+      if (cq.length < 2) continue;
+      const sub = scored.find((item) => item.text.includes(cq) || (item.text.length >= 2 && cq.includes(item.text)));
+      if (sub) return sub.opt;
+    }
+
+    return null;
   }
 
-  function selectAllDropdownsFallback() {
-    const controls = Array.from(document.querySelectorAll('[class*="control"], .select__control, div[aria-expanded]'));
-    let selected = 0;
-    for (const ctrl of controls) {
-      try {
-        ctrl.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
-        ctrl.click();
-        const option = document.querySelector('[role="option"], [class*="option"]');
-        if (option) {
-          option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
-          option.click();
-          selected++;
-        }
-      } catch (_) {}
+  async function selectOption(elementId, optionValueOrText, fastMode = false) {
+    const { node, healed } = resolveNodeWithHealing(elementId);
+    if (!node) throw new Error(`Element '${elementId}' not found on page`);
+
+    const query = String(optionValueOrText ?? '').trim().toLowerCase();
+    if (!fastMode) {
+      await ensureInViewport(node);
+      highlightElement(node, `SELECT · ${elementId}`);
     }
-    return { success: true, selectedCount: selected, totalControls: controls.length };
+
+    const beforeSnap = fastMode ? null : captureStateSnapshot();
+
+    if (node.tagName.toLowerCase() === 'select') {
+      const options = Array.from(node.options);
+      const match = matchOptionByQuery(options, query);
+
+      if (!match) {
+        return {
+          success: false,
+          message: `Option '${optionValueOrText}' not found in <select>.`,
+          availableOptions: options.map((o) => ({ value: o.value, text: o.text.trim() }))
+        };
+      }
+
+      setReactCompatibleValue(node, match.value);
+      node.dispatchEvent(new Event('change', { bubbles: true }));
+      const effects = fastMode ? undefined : await waitForDomSettleAndDiff(beforeSnap);
+      return { success: true, healed, selectedValue: match.value, selectedText: match.text.trim(), effects };
+    }
+
+    const optionSelector =
+      '[role="option"], [role="menuitem"], [class*="option"], .select__option, ul[role="listbox"] li, [id*="-option-"]';
+    const queryVisibleOptions = () =>
+      Array.from(document.querySelectorAll(optionSelector)).filter(isElementVisible);
+
+    const controlTarget = node.querySelector?.('[class*="control"], [role="combobox"]') || node;
+    const innerInput = node.querySelector?.('input') || (node.tagName === 'INPUT' ? node : null);
+
+    // Stage 1: Open unfiltered dropdown via ArrowDown on innerInput + mousedown on control (15ms)
+    if (innerInput) {
+      if (innerInput.value) {
+        setReactCompatibleValue(innerInput, '', 'deleteContentBackward', null);
+      }
+      innerInput.focus({ preventScroll: true });
+      innerInput.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowDown',
+          code: 'ArrowDown',
+          keyCode: 40,
+          which: 40,
+          bubbles: true,
+          cancelable: true
+        })
+      );
+    }
+
+    const rect = controlTarget.getBoundingClientRect();
+    const clickInit = {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      button: 0,
+      buttons: 1,
+      clientX: rect.left + Math.min(20, Math.max(4, rect.width / 2)),
+      clientY: rect.top + Math.max(4, rect.height / 2)
+    };
+    controlTarget.dispatchEvent(new PointerEvent('pointerdown', clickInit));
+    controlTarget.dispatchEvent(new MouseEvent('mousedown', clickInit));
+    controlTarget.dispatchEvent(new PointerEvent('pointerup', clickInit));
+    controlTarget.dispatchEvent(new MouseEvent('mouseup', clickInit));
+
+    await new Promise((r) => setTimeout(r, 15));
+    let floatingOptions = queryVisibleOptions();
+
+    // Stage 2: .click() fallback if menu did not open via ArrowDown/mousedown
+    if (floatingOptions.length === 0) {
+      controlTarget.click();
+      await new Promise((r) => setTimeout(r, 20));
+      floatingOptions = queryVisibleOptions();
+    }
+
+    let matchedOption = matchOptionByQuery(floatingOptions, query);
+    const unfilteredOptionTexts = floatingOptions
+      .slice(0, 30)
+      .map((o) => (o.innerText || o.textContent || '').trim())
+      .filter(Boolean);
+
+    // Stage 3: Type into searchable combobox input if options require async/typeahead filtering
+    if (!matchedOption && innerInput && !innerInput.readOnly) {
+      setReactCompatibleValue(innerInput, String(optionValueOrText ?? ''), 'insertText', String(optionValueOrText ?? ''));
+      await new Promise((r) => setTimeout(r, 65));
+      floatingOptions = queryVisibleOptions();
+      matchedOption = matchOptionByQuery(floatingOptions, query);
+    }
+
+    if (matchedOption) {
+      matchedOption.scrollIntoView({ behavior: 'instant', block: 'nearest' });
+      matchedOption.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, view: window }));
+      matchedOption.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+      matchedOption.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, view: window }));
+      matchedOption.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+      matchedOption.click();
+      const effects = fastMode ? undefined : await waitForDomSettleAndDiff(beforeSnap);
+      return {
+        success: true,
+        healed,
+        selectedText: (matchedOption.innerText || matchedOption.textContent || '').trim(),
+        effects
+      };
+    }
+
+    const finalOptionTexts =
+      unfilteredOptionTexts.length > 0
+        ? unfilteredOptionTexts
+        : floatingOptions
+            .slice(0, 30)
+            .map((o) => (o.innerText || o.textContent || '').trim())
+            .filter(Boolean);
+
+    // Clean up open dropdown via blur so it does not close parent modals or interfere with subsequent fields
+    if (innerInput && innerInput.value) {
+      setReactCompatibleValue(innerInput, '', 'deleteContentBackward', null);
+    }
+    const escTarget = innerInput || controlTarget;
+    escTarget.blur?.();
+
+    return {
+      success: false,
+      message: `Option '${optionValueOrText}' not found in open dropdown.`,
+      visibleOptions: finalOptionTexts
+    };
+  }
+
+  async function setCheckboxState(elementId, targetChecked = true, fastMode = false) {
+    const { node, healed } = resolveNodeWithHealing(elementId);
+    if (!node) throw new Error(`Element '${elementId}' not found on page`);
+
+    if (!fastMode) {
+      await ensureInViewport(node);
+      highlightElement(node, `CHECK · ${elementId}`);
+    }
+
+    const isAriaToggle = node.hasAttribute('aria-checked');
+    const currentChecked = isAriaToggle
+      ? node.getAttribute('aria-checked') === 'true'
+      : Boolean(node.checked);
+
+    if (currentChecked !== targetChecked) {
+      node.click();
+      if (!isAriaToggle && node.checked !== targetChecked) {
+        const prev = node.checked;
+        const descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'checked');
+        if (descriptor && descriptor.set) {
+          descriptor.set.call(node, targetChecked);
+        } else {
+          node.checked = targetChecked;
+        }
+        if (node._valueTracker) {
+          node._valueTracker.setValue(String(prev));
+        }
+        node.dispatchEvent(new Event('input', { bubbles: true }));
+        node.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
+    return {
+      elementId,
+      healed,
+      success: true,
+      checked: isAriaToggle ? node.getAttribute('aria-checked') === 'true' : Boolean(node.checked)
+    };
+  }
+
+  async function uploadFileToInput(params = {}) {
+    const { elementId, fileName = 'upload.txt', mimeType = 'text/plain', base64Data, textContent } = params;
+    const { node } = elementId ? resolveNodeWithHealing(elementId) : { node: null };
+
+    let bytes;
+    if (base64Data) {
+      const cleanBase64 = String(base64Data).replace(/^data:[^;]+;base64,/, '');
+      const binaryStr = atob(cleanBase64);
+      bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+    } else {
+      bytes = new TextEncoder().encode(String(textContent ?? ''));
+    }
+
+    const file = new File([bytes], fileName, { type: mimeType, lastModified: Date.now() });
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(file);
+
+    const targetInput =
+      node?.tagName === 'INPUT' && node?.type === 'file'
+        ? node
+        : node?.querySelector?.('input[type="file"]') ||
+          node?.parentElement?.querySelector?.('input[type="file"]') ||
+          node?.closest?.('form, section, div')?.querySelector?.('input[type="file"]') ||
+          document.querySelector('input[type="file"]');
+
+    if (!targetInput) {
+      throw new Error(`No <input type="file"> found on page for '${elementId || 'document'}'`);
+    }
+
+    highlightElement(node || targetInput, `UPLOAD · ${fileName}`);
+    targetInput.files = dataTransfer.files;
+    targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+    targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+    return {
+      success: true,
+      elementId,
+      fileName,
+      byteLength: bytes.byteLength,
+      mimeType
+    };
+  }
+
+  async function dragAndDrop(params = {}) {
+    const { sourceElementId, targetElementId, startX, startY, endX, endY } = params;
+    let sx = startX;
+    let sy = startY;
+    let ex = endX;
+    let ey = endY;
+
+    let sourceNode = sourceElementId ? resolveNodeWithHealing(sourceElementId).node : null;
+    let targetNode = targetElementId ? resolveNodeWithHealing(targetElementId).node : null;
+
+    if (sourceNode) {
+      await ensureInViewport(sourceNode);
+      const r = sourceNode.getBoundingClientRect();
+      sx = Math.round(r.x + r.width / 2);
+      sy = Math.round(r.y + r.height / 2);
+    }
+    if (targetNode) {
+      const r = targetNode.getBoundingClientRect();
+      ex = Math.round(r.x + r.width / 2);
+      ey = Math.round(r.y + r.height / 2);
+    }
+
+    if (sx === undefined || sy === undefined || ex === undefined || ey === undefined) {
+      throw new Error('DRAG_AND_DROP requires either sourceElementId/targetElementId or startX/startY/endX/endY');
+    }
+
+    sourceNode = sourceNode || document.elementFromPoint(sx, sy) || document.body;
+    targetNode = targetNode || document.elementFromPoint(ex, ey) || document.body;
+
+    moveVirtualCursor(sx, sy, 'DRAG START');
+    const dataTransfer = new DataTransfer();
+
+    sourceNode.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: sx, clientY: sy, buttons: 1 }));
+    sourceNode.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: sx, clientY: sy, buttons: 1 }));
+    sourceNode.dispatchEvent(new DragEvent('dragstart', { bubbles: true, clientX: sx, clientY: sy, dataTransfer }));
+
+    const steps = 6;
+    for (let i = 1; i <= steps; i++) {
+      const cx = Math.round(sx + ((ex - sx) * i) / steps);
+      const cy = Math.round(sy + ((ey - sy) * i) / steps);
+      moveVirtualCursor(cx, cy, 'DRAGGING');
+      const overEl = document.elementFromPoint(cx, cy) || targetNode;
+      overEl.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx, clientY: cy, buttons: 1 }));
+      overEl.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: cx, clientY: cy, buttons: 1 }));
+      overEl.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: cx, clientY: cy, dataTransfer }));
+      await new Promise((r) => setTimeout(r, 40));
+    }
+
+    targetNode.dispatchEvent(new DragEvent('dragenter', { bubbles: true, clientX: ex, clientY: ey, dataTransfer }));
+    targetNode.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: ex, clientY: ey, dataTransfer }));
+    sourceNode.dispatchEvent(new DragEvent('dragend', { bubbles: true, clientX: ex, clientY: ey, dataTransfer }));
+    targetNode.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: ex, clientY: ey }));
+    targetNode.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: ex, clientY: ey }));
+
+    return {
+      success: true,
+      from: { x: sx, y: sy },
+      to: { x: ex, y: ey }
+    };
   }
 
   /* --------------------------------------------------------------------------
-     5. Utilities & Visual Highlights
+     8. Structured Form Autofill (with Domain Security Check)
      -------------------------------------------------------------------------- */
+
+  async function autofillForm(fields = {}) {
+    if (isRestrictedDomain()) {
+      throw new Error(`AUTOFILL_FORM is blocked on restricted security domain: ${window.location.hostname}`);
+    }
+
+    if (!fields || typeof fields !== 'object' || Object.keys(fields).length === 0) {
+      return {
+        success: false,
+        filledCount: 0,
+        message: 'Provide a non-empty fields object mapping field names/labels/elementIds to values.'
+      };
+    }
+
+    const beforeSnap = captureStateSnapshot();
+    const getActiveControls = () =>
+      collectInteractiveNodes(document).filter((el) => {
+        if (!isElementVisible(el) || el.disabled) return false;
+        const tag = el.tagName.toLowerCase();
+        if (
+          tag === 'input' &&
+          el.getBoundingClientRect().width <= 6 &&
+          el.closest('[class*="select__control"], [class*="Select-control"]')
+        ) {
+          return false;
+        }
+        const isCombobox =
+          el.getAttribute('role') === 'combobox' ||
+          el.matches?.('[class*="select__control"], [class*="Select-control"], [aria-haspopup="listbox"]');
+        return tag === 'input' || tag === 'textarea' || tag === 'select' || isCombobox;
+      });
+
+    let allControls = getActiveControls();
+    const filledFields = [];
+    const unmatchedDropdowns = [];
+    const usedControls = new Set();
+
+    for (const [key, val] of Object.entries(fields)) {
+      if (val === undefined || val === null) continue;
+      const normalizedKey = key.toLowerCase().replace(/[_-]/g, ' ').trim();
+      allControls = getActiveControls();
+
+      // 1. Check direct elementId match first (e.g. "og_el_9")
+      let targetControl = null;
+      if (key.startsWith('og_') || key.startsWith('#')) {
+        targetControl = resolveNodeWithHealing(key).node;
+      }
+
+      // 2. Otherwise match by label / placeholder / name / id / autocomplete
+      if (!targetControl) {
+        targetControl = allControls.find((ctrl) => {
+          if (usedControls.has(ctrl)) return false;
+          const descriptors = [
+            ctrl.getAttribute('data-opengravity-id'),
+            ctrl.id,
+            ctrl.name,
+            ctrl.getAttribute('autocomplete'),
+            ctrl.getAttribute('placeholder'),
+            ctrl.getAttribute('aria-label'),
+            getAssociatedLabel(ctrl)
+          ]
+            .filter(Boolean)
+            .map((s) => String(s).toLowerCase());
+
+          return descriptors.some(
+            (d) => d === normalizedKey || d.includes(normalizedKey) || d.replace(/[_-]/g, ' ').includes(normalizedKey)
+          );
+        });
+      }
+
+      if (!targetControl) continue;
+      usedControls.add(targetControl);
+
+      let ogId = targetControl.getAttribute('data-opengravity-id');
+      if (!ogId) {
+        elementIdCounter++;
+        ogId = `og_el_${elementIdCounter}`;
+        try {
+          targetControl.setAttribute('data-opengravity-id', ogId);
+        } catch (_) {}
+        elementRegistry.set(ogId, targetControl);
+      }
+
+      const tag = targetControl.tagName.toLowerCase();
+      const inputType = (targetControl.type || '').toLowerCase();
+      const isCombobox =
+        tag === 'select' ||
+        targetControl.getAttribute('role') === 'combobox' ||
+        targetControl.matches?.('[class*="select__control"], [class*="Select-control"], [aria-haspopup="listbox"]');
+
+      if (inputType === 'checkbox' || inputType === 'radio' || targetControl.hasAttribute('aria-checked')) {
+        const checkRes = await setCheckboxState(ogId, Boolean(val), true);
+        filledFields.push({ key, elementId: ogId, type: 'checkbox', checked: checkRes.checked });
+      } else if (isCombobox) {
+        const selRes = await selectOption(ogId, String(val), true);
+        if (selRes.success) {
+          filledFields.push({ key, elementId: ogId, type: 'select', selectedText: selRes.selectedText });
+        } else {
+          unmatchedDropdowns.push({
+            key,
+            elementId: ogId,
+            label: getAssociatedLabel(targetControl),
+            attemptedValue: val,
+            visibleOptions: selRes.visibleOptions || selRes.availableOptions || []
+          });
+        }
+      } else {
+        targetControl.focus({ preventScroll: true });
+        setReactCompatibleValue(targetControl, String(val));
+        targetControl.dispatchEvent(new Event('change', { bubbles: true }));
+        filledFields.push({ key, elementId: ogId, type: 'text', value: String(val) });
+      }
+    }
+
+    const effects = await waitForDomSettleAndDiff(beforeSnap);
+
+    return {
+      success: unmatchedDropdowns.length === 0,
+      filledCount: filledFields.length,
+      filledFields,
+      unmatchedDropdowns: unmatchedDropdowns.length > 0 ? unmatchedDropdowns : undefined,
+      totalControlsScanned: allControls.length,
+      effects
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     9. Human Demonstration Workflow Recorder
+     -------------------------------------------------------------------------- */
+
+  function buildResilientTargetSelector(el) {
+    if (el.id) return `#${CSS.escape(el.id)}`;
+    if (el.name) return `${el.tagName.toLowerCase()}[name="${CSS.escape(el.name)}"]`;
+    const aria = el.getAttribute('aria-label');
+    if (aria) return `${el.tagName.toLowerCase()}[aria-label="${CSS.escape(aria)}"]`;
+    return el.getAttribute('data-opengravity-id') || el.tagName.toLowerCase();
+  }
+
+  function onUserClickRecord(e) {
+    if (!isRecordingWorkflow || !e.isTrusted) return;
+    const target = e.target?.closest?.(INTERACTIVE_SELECTOR) || e.target;
+    if (!target || (target.className && String(target.className).includes('opengravity-'))) return;
+    if (target.tagName === 'INPUT' && ['text', 'email', 'search', 'password', 'tel', 'url', 'number'].includes(target.type)) {
+      return; // Handled by change listener
+    }
+
+    recordedSteps.push({
+      action: 'CLICK_ELEMENT',
+      params: {
+        elementId: buildResilientTargetSelector(target),
+        label: getAssociatedLabel(target) || getCleanElementText(target)
+      },
+      recordedAt: Date.now()
+    });
+    chrome.storage?.local?.set({ opengravity_recorded_steps: recordedSteps });
+  }
+
+  function onUserChangeRecord(e) {
+    if (!isRecordingWorkflow || !e.isTrusted) return;
+    const target = e.target;
+    if (!target || target.type === 'password') return; // Never record passwords
+
+    if (target.tagName === 'SELECT') {
+      recordedSteps.push({
+        action: 'SELECT_OPTION',
+        params: {
+          elementId: buildResilientTargetSelector(target),
+          value: target.value
+        },
+        recordedAt: Date.now()
+      });
+    } else if (target.type === 'checkbox' || target.type === 'radio') {
+      recordedSteps.push({
+        action: 'SET_CHECKBOX',
+        params: {
+          elementId: buildResilientTargetSelector(target),
+          checked: Boolean(target.checked)
+        },
+        recordedAt: Date.now()
+      });
+    } else {
+      recordedSteps.push({
+        action: 'TYPE_TEXT',
+        params: {
+          elementId: buildResilientTargetSelector(target),
+          text: String(target.value || ''),
+          clearBefore: true
+        },
+        recordedAt: Date.now()
+      });
+    }
+    chrome.storage?.local?.set({ opengravity_recorded_steps: recordedSteps });
+  }
+
+  function startWorkflowRecording() {
+    isRecordingWorkflow = true;
+    recordedSteps = [];
+    document.addEventListener('click', onUserClickRecord, true);
+    document.addEventListener('change', onUserChangeRecord, true);
+    chrome.storage?.local?.set({ opengravity_recording_active: true, opengravity_recorded_steps: [] });
+    return { recording: true, startedAt: new Date().toISOString() };
+  }
+
+  function stopWorkflowRecording() {
+    isRecordingWorkflow = false;
+    document.removeEventListener('click', onUserClickRecord, true);
+    document.removeEventListener('change', onUserChangeRecord, true);
+    chrome.storage?.local?.set({ opengravity_recording_active: false });
+    return {
+      recording: false,
+      stepCount: recordedSteps.length,
+      stepsCount: recordedSteps.length,
+      steps: recordedSteps
+    };
+  }
+
+  function getRecordedWorkflow(mode = 'get') {
+    const normalized = String(mode || 'get').toLowerCase();
+    if (normalized === 'start') {
+      return startWorkflowRecording();
+    }
+    if (normalized === 'stop') {
+      return stopWorkflowRecording();
+    }
+    return {
+      recording: isRecordingWorkflow,
+      stepCount: recordedSteps.length,
+      stepsCount: recordedSteps.length,
+      steps: recordedSteps
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     10. Self-Healing Element Resolver & Viewport Utilities
+     -------------------------------------------------------------------------- */
+
+  function resolveNodeWithHealing(ogId) {
+    if (!ogId) return { node: document.activeElement, healed: false };
+
+    if (elementRegistry.has(ogId)) {
+      const el = elementRegistry.get(ogId);
+      if (el && el.isConnected) {
+        return { node: el, healed: false };
+      }
+    }
+
+    const byAttr = document.querySelector(`[data-opengravity-id="${CSS.escape(ogId)}"]`);
+    if (byAttr && byAttr.isConnected) {
+      elementRegistry.set(ogId, byAttr);
+      return { node: byAttr, healed: false };
+    }
+
+    // Attempt Self-Healing via Fingerprint if DOM node was re-rendered by React/Vue
+    const fp = elementFingerprints.get(ogId);
+    if (fp) {
+      const candidates = collectInteractiveNodes(document).filter(isElementVisible);
+      const match = candidates.find((c) => {
+        if (c.tagName.toLowerCase() !== fp.tagName) return false;
+        if (fp.id && c.id === fp.id) return true;
+        if (fp.name && c.name === fp.name && fp.labelText === getAssociatedLabel(c)) return true;
+        if (fp.ariaLabel && c.getAttribute('aria-label') === fp.ariaLabel) return true;
+        if (fp.innerText && getCleanElementText(c) === fp.innerText) return true;
+        if (fp.placeholder && c.placeholder === fp.placeholder) return true;
+        return false;
+      });
+
+      if (match) {
+        try {
+          match.setAttribute('data-opengravity-id', ogId);
+        } catch (_) {}
+        elementRegistry.set(ogId, match);
+        return { node: match, healed: true };
+      }
+    }
+
+    const byId = document.getElementById(ogId);
+    if (byId) return { node: byId, healed: false };
+    try {
+      const bySel = document.querySelector(ogId);
+      if (bySel) return { node: bySel, healed: false };
+    } catch (_) {}
+    return { node: null, healed: false };
+  }
+
+  function getElementByOgId(ogId) {
+    return resolveNodeWithHealing(ogId).node;
+  }
+
+  async function ensureInViewport(node) {
+    const rect = node.getBoundingClientRect();
+    const inView =
+      rect.top >= 0 &&
+      rect.left >= 0 &&
+      rect.bottom <= window.innerHeight &&
+      rect.right <= window.innerWidth;
+
+    if (!inView) {
+      node.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+    }
+  }
 
   function highlightElement(node, labelText = '') {
     if (activeHighlightOverlay) {
       activeHighlightOverlay.remove();
+      activeHighlightOverlay = null;
+    }
+    if (activeHighlightTimer) {
+      clearTimeout(activeHighlightTimer);
+      activeHighlightTimer = null;
     }
 
     const rect = node.getBoundingClientRect();
@@ -590,27 +1747,29 @@
     overlay.className = 'opengravity-target-highlight';
     overlay.style.top = `${rect.top + window.scrollY}px`;
     overlay.style.left = `${rect.left + window.scrollX}px`;
-    overlay.style.width = `${rect.width}px`;
-    overlay.style.height = `${rect.height}px`;
+    overlay.style.width = `${Math.max(8, rect.width)}px`;
+    overlay.style.height = `${Math.max(8, rect.height)}px`;
 
-    const badge = document.createElement('div');
-    badge.className = 'opengravity-target-badge';
-    badge.innerText = `🌌 OpenGravity: ${labelText}`;
-    overlay.appendChild(badge);
+    if (labelText) {
+      const badge = document.createElement('div');
+      badge.className = 'opengravity-target-badge';
+      badge.textContent = labelText;
+      overlay.appendChild(badge);
+    }
 
-    document.body.appendChild(overlay);
+    document.documentElement.appendChild(overlay);
     activeHighlightOverlay = overlay;
 
-    setTimeout(() => {
+    activeHighlightTimer = setTimeout(() => {
       if (activeHighlightOverlay === overlay) {
         overlay.remove();
         activeHighlightOverlay = null;
       }
-    }, 2800);
+    }, 2000);
   }
 
-  function highlightRegion(params) {
-    const { x = 100, y = 100, width = 200, height = 100, label = 'Inspecting' } = params;
+  function highlightRegion(params = {}) {
+    const { x = 100, y = 100, width = 200, height = 100, label = 'INSPECT' } = params;
     const box = document.createElement('div');
     box.className = 'opengravity-laser-box';
     box.style.left = `${x + window.scrollX}px`;
@@ -620,73 +1779,174 @@
 
     const badge = document.createElement('div');
     badge.className = 'opengravity-laser-label';
-    badge.innerText = `AI Focus: ${label}`;
+    badge.textContent = label;
     box.appendChild(badge);
 
-    document.body.appendChild(box);
-    setTimeout(() => box.remove(), 3500);
+    document.documentElement.appendChild(box);
+    setTimeout(() => box.remove(), 2500);
 
     return { success: true, region: { x, y, width, height, label } };
   }
 
-  function scrollViewport(direction = 'down', distance = 450, target = null) {
+  function scrollViewport(direction = 'down', distance = 500, target = null, elementId = null) {
+    const container = elementId ? getElementByOgId(elementId) : null;
+
+    if (container && container !== document.body && container !== document.documentElement) {
+      if (target === 'top' || direction === 'top') {
+        container.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (target === 'bottom' || direction === 'bottom') {
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      } else {
+        const delta = direction === 'up' ? -Math.abs(distance) : Math.abs(distance);
+        container.scrollBy({ top: delta, behavior: 'smooth' });
+      }
+      return {
+        elementId,
+        scrollTop: Math.round(container.scrollTop),
+        maxScrollTop: Math.max(0, container.scrollHeight - container.clientHeight)
+      };
+    }
+
     if (target === 'top' || direction === 'top') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (target === 'bottom' || direction === 'bottom') {
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
     } else {
-      const delta = direction === 'up' ? -distance : distance;
+      const delta = direction === 'up' ? -Math.abs(distance) : Math.abs(distance);
       window.scrollBy({ top: delta, behavior: 'smooth' });
     }
 
     return {
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
-      maxScrollY: document.body.scrollHeight - window.innerHeight
+      scrollX: Math.round(window.scrollX),
+      scrollY: Math.round(window.scrollY),
+      maxScrollY: Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
     };
   }
 
   async function waitForElement(queryOrSelector, timeoutMs = 8000) {
     const startTime = Date.now();
-    const query = (queryOrSelector || '').toLowerCase();
+    const query = String(queryOrSelector || '').trim();
 
     while (Date.now() - startTime < timeoutMs) {
+      try {
+        const directMatch = document.querySelector(query);
+        if (directMatch && isElementVisible(directMatch)) {
+          const found = findInteractiveElements();
+          const mapped = found.elements.find((e) => getElementByOgId(e.elementId) === directMatch);
+          return {
+            success: true,
+            matchedElement: mapped || { tagName: directMatch.tagName.toLowerCase(), id: directMatch.id },
+            waitTimeMs: Date.now() - startTime
+          };
+        }
+      } catch (_) {}
+
       const found = findInteractiveElements(query);
       if (found.count > 0) {
-        return { success: true, matchedElement: found.elements[0], waitTimeMs: Date.now() - startTime };
+        return {
+          success: true,
+          matchedElement: found.elements[0],
+          waitTimeMs: Date.now() - startTime
+        };
       }
-      await new Promise(r => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 250));
     }
 
     throw new Error(`Timeout waiting for element matching '${queryOrSelector}' after ${timeoutMs}ms.`);
   }
 
-  function getElementByOgId(ogId) {
-    if (elementRegistry.has(ogId)) {
-      return elementRegistry.get(ogId);
+  async function waitForText(text, state = 'visible', timeoutMs = 8000) {
+    if (!text) throw new Error('WAIT_FOR_TEXT requires a non-empty text parameter');
+    const startTime = Date.now();
+    const needle = String(text).toLowerCase();
+    const expectHidden = state === 'hidden' || state === 'gone';
+
+    while (Date.now() - startTime < timeoutMs) {
+      const bodyText = (document.body?.innerText || '').toLowerCase();
+      const present = bodyText.includes(needle);
+      if ((expectHidden && !present) || (!expectHidden && present)) {
+        return {
+          success: true,
+          text,
+          state: expectHidden ? 'hidden' : 'visible',
+          waitTimeMs: Date.now() - startTime
+        };
+      }
+      await new Promise((r) => setTimeout(r, 250));
     }
-    return document.querySelector(`[data-opengravity-id="${ogId}"]`);
+
+    throw new Error(
+      `Timeout waiting for text '${text}' to become ${expectHidden ? 'hidden' : 'visible'} after ${timeoutMs}ms.`
+    );
   }
 
   function isElementVisible(elem) {
-    if (!elem) return false;
+    if (!elem || !elem.isConnected) return false;
     try {
       const style = window.getComputedStyle(elem);
-      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+        return false;
+      }
       const rect = elem.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) return false;
-    } catch (_) {}
+      if (rect.width <= 1 && rect.height <= 1) return false;
+    } catch (_) {
+      return false;
+    }
     return true;
   }
 
-  function getAssociatedLabel(elem) {
-    if (elem.id) {
-      const label = document.querySelector(`label[for="${elem.id}"]`);
-      if (label) return label.innerText.trim();
-    }
-    const parentLabel = elem.closest('label');
-    if (parentLabel) return parentLabel.innerText.trim();
-    return '';
+  function getCleanElementText(node) {
+    const raw = node.innerText || node.textContent || '';
+    return raw.replace(/\s+/g, ' ').trim().slice(0, 140);
   }
 
+  function getElementValue(node, fallbackText) {
+    if (node.tagName === 'INPUT' && (node.type === 'checkbox' || node.type === 'radio')) {
+      return node.checked ? 'checked' : 'unchecked';
+    }
+    if (node.value !== undefined && node.value !== '') {
+      return String(node.value).slice(0, 140);
+    }
+    return fallbackText;
+  }
+
+  function getAssociatedLabel(elem) {
+    try {
+      if (elem.labels && elem.labels.length > 0) {
+        return Array.from(elem.labels)
+          .map((l) => l.innerText.trim())
+          .filter(Boolean)
+          .join(' ');
+      }
+      if (elem.id) {
+        const root = elem.getRootNode() || document;
+        const label = root.querySelector?.(`label[for="${CSS.escape(elem.id)}"]`);
+        if (label) return label.innerText.trim();
+      }
+      const parentLabel = elem.closest('label');
+      if (parentLabel) {
+        return parentLabel.innerText.replace(/\s+/g, ' ').trim().slice(0, 120);
+      }
+      const labelledBy = elem.getAttribute('aria-labelledby');
+      if (labelledBy) {
+        const text = labelledBy
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.innerText?.trim())
+          .filter(Boolean)
+          .join(' ');
+        if (text) return text;
+      }
+      // Check preceding sibling or parent container heading/label (for React-Select / custom controls)
+      let curr = elem;
+      for (let depth = 0; depth < 3 && curr; depth++) {
+        const prev = curr.previousElementSibling;
+        if (prev && ['LABEL', 'SPAN', 'P', 'DIV', 'H4', 'H5'].includes(prev.tagName)) {
+          const t = (prev.innerText || '').replace(/\s+/g, ' ').trim();
+          if (t && t.length > 1 && t.length < 130) return t;
+        }
+        curr = curr.parentElement;
+      }
+    } catch (_) {}
+    return '';
+  }
 })();

@@ -1,6 +1,6 @@
 /**
- * OpenGravity Model Context Protocol (MCP) Server v2.0
- * Exposes live browser relay tools directly to Google Antigravity and any MCP-compatible agent.
+ * OpenGravity Model Context Protocol (MCP) Server v3.0.0
+ * Exposes live browser relay tools over stdio to MCP-compatible agents.
  */
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -14,19 +14,18 @@ export function setupMcpServer(relayServer: OpenGravityRelayServer) {
   const server = new Server(
     {
       name: 'opengravity',
-      version: '2.0.0',
+      version: '3.0.0'
     },
     {
       capabilities: {
-        tools: {},
-      },
+        tools: {}
+      }
     }
   );
 
-  // List available OpenGravity browser tools dynamically from OPENGRAVITY_TOOLS
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     return {
-      tools: OPENGRAVITY_TOOLS.map(t => ({
+      tools: OPENGRAVITY_TOOLS.map((t) => ({
         name: t.name,
         description: t.description,
         inputSchema: t.inputSchema
@@ -34,29 +33,40 @@ export function setupMcpServer(relayServer: OpenGravityRelayServer) {
     };
   });
 
-  // Handle tool invocations
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
 
     try {
-      const toolDef = OPENGRAVITY_TOOLS.find(t => t.name === name);
+      const toolDef = OPENGRAVITY_TOOLS.find((t) => t.name === name);
       if (!toolDef) {
-        throw new Error(`Tool standard '${name}' not recognized.`);
+        throw new Error(`Unknown OpenGravity MCP tool: '${name}'`);
       }
 
       const result = await relayServer.sendCommand(toolDef.action, (args as Record<string, any>) || {});
 
-      // Custom formatting for screenshots
       if (toolDef.action === 'SCREENSHOT' && result?.dataUrl) {
-        return {
-          content: [
-            { type: 'text', text: `Screenshot captured successfully for tabId: ${result.tabId}` },
-            { type: 'image', data: result.dataUrl.replace(/^data:image\/\w+;base64,/, ''), mimeType: 'image/png' }
-          ]
-        };
+        const content: any[] = [
+          {
+            type: 'text',
+            text: `Screenshot captured for tabId ${result.tabId}${result.fullPage ? ' (fullPage CDP)' : ''}${result.elementId ? ` (cropped to ${result.elementId})` : ''}${result.annotated ? ` (${result.elements?.length || 0} Set-of-Marks badges overlaid)` : ''}`
+          },
+          {
+            type: 'image',
+            data: result.dataUrl.replace(/^data:image\/\w+;base64,/, ''),
+            mimeType: 'image/png'
+          }
+        ];
+
+        if (result.annotated && result.elements?.length) {
+          content.push({
+            type: 'text',
+            text: formatDomSummary(result.elements)
+          });
+        }
+
+        return { content };
       }
 
-      // Custom formatting for find_elements
       if (toolDef.action === 'FIND_ELEMENTS' && result?.elements) {
         const formatted = formatDomSummary(result.elements);
         return {
@@ -64,11 +74,15 @@ export function setupMcpServer(relayServer: OpenGravityRelayServer) {
         };
       }
 
-      // Default JSON output
-      return {
-        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }]
-      };
+      if (toolDef.action === 'GET_DOM_TREE' && result?.tree) {
+        return {
+          content: [{ type: 'text', text: `${result.title} (${result.url})\n${result.tree}` }]
+        };
+      }
 
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result) }]
+      };
     } catch (err: any) {
       return {
         isError: true,
@@ -81,7 +95,7 @@ export function setupMcpServer(relayServer: OpenGravityRelayServer) {
     startStdio: async () => {
       const transport = new StdioServerTransport();
       await server.connect(transport);
-      console.log('[OpenGravity MCP v2.0] MCP server listening over stdio');
+      console.error('[OpenGravity MCP] Listening over stdio (v3.0.0)');
     }
   };
 }

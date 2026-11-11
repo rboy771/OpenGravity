@@ -1,314 +1,632 @@
 /**
- * OpenGravity AI Agent Manual & Interactive Dashboard Generator
- * Embedded system prompt, operational manual, and live dashboard HTML.
+ * OpenGravity Agent Specification & Interactive Control Center Dashboard v3.0.0
  */
 
 import { OPENGRAVITY_TOOLS } from './tools-schema.js';
 
-export const OPENGRAVITY_AGENT_MANUAL = `# 🚨 OPENGRAVITY AUTONOMOUS AGENT PROTOCOL v2.0
-> **CRITICAL DIRECTIVE FOR ALL CONNECTED AI AGENTS (Antigravity, Claude, ChatGPT, Gemini):**
-> 
-> **YOU HAVE DIRECT, REAL-TIME PHYSICAL BROWSER EXECUTION CAPABILITIES VIA OPENGRAVITY.**
-> 
-> **STRICT PROHIBITION: NEVER tell the user to navigate, switch tabs, click buttons, or fill out forms manually.**
-> **YOU WERE GIVEN THIS EXTENSION SPECIFICALLY SO YOU DO IT YOURSELF.**
-> **DO NOT SIT IDLE. DO NOT SAY "YOU CAN CLICK APPLY". YOU MUST CLICK APPLY.**
-> **YOU ARE THE OPERATOR. ROAM THE SCREEN, SWITCH TABS, INSPECT THE DOM, AND EXECUTE ACTIONS AUTONOMOUSLY.**
+export const OPENGRAVITY_AGENT_MANUAL = `# OpenGravity Browser Relay — Agent Operational Guide (v3.0)
 
----
+OpenGravity provides direct, programmatic browser control over live Chromium sessions via MCP tools, Chrome DevTools Protocol (CDP), or the local HTTP/WebSocket relay.
 
-## 🌐 1. Connection Architecture
+## 1. Endpoints & Transport
 
-- **HTTP API Endpoint**: \`http://127.0.0.1:9224/api/command\`
-- **WebSocket Relay**: \`ws://127.0.0.1:9223\`
-- **MCP Bridge**: Available via \`node dist/index.js --mcp\` or Antigravity MCP \`call_mcp_tool\`
+- **HTTP Command API**: \`POST http://127.0.0.1:9224/api/command\`
+- **Live Status & Telemetry**: \`GET http://127.0.0.1:9224/api/status\`
+- **Connected Browser Sessions**: \`GET http://127.0.0.1:9224/api/sessions\`
+- **Real-Time SSE Telemetry Stream**: \`GET http://127.0.0.1:9224/api/events\`
+- **Command Execution History**: \`GET http://127.0.0.1:9224/api/history\`
+- **WebSocket Extension Link**: \`ws://127.0.0.1:9223\`
+- **MCP Server (stdio)**: \`node server/dist/index.js --mcp\`
 
-### Request Format:
+### HTTP Dispatch Payload
 \`\`\`http
 POST http://127.0.0.1:9224/api/command
 Content-Type: application/json
 
 {
-  "action": "<COMMAND_NAME>",
-  "params": { ... }
+  "action": "FIND_ELEMENTS",
+  "params": {
+    "query": "search",
+    "annotate": true
+  }
 }
 \`\`\`
 
 ---
 
-## 🧭 2. Autonomous Operating Loop (Execute Every Turn)
+## 2. Recommended Execution Workflow
 
-When given a browser or web-related objective (e.g. "find software jobs and apply", "check this site", "fill this form"):
-
-1. **OBSERVE & ORIENT**:
-   - Check open tabs: \`POST /api/command\` with \`action: "LIST_TABS"\`.
-   - Inspect active tab: \`action: "GET_ACTIVE_TAB"\` or \`action: "GET_PAGE_TEXT"\`.
-   - View the screen: \`action: "SCREENSHOT"\`.
-   
-2. **NAVIGATE & ROAM**:
-   - If you need a new page or tab: \`action: "NAVIGATE", params: { url: "..." }\` or \`action: "OPEN_TAB", params: { url: "..." }\`.
-   - If the user already opened a tab in Chrome, find its \`tabId\` via \`LIST_TABS\` and switch to it: \`action: "SWITCH_TAB", params: { tabId: ... }\`.
-   - Roam the screen: \`action: "ROAM_SCREEN", params: { x: 500, y: 300, label: "Scanning" }\`.
-
-3. **DISCOVER ELEMENTS**:
-   - Call \`action: "FIND_ELEMENTS"\` to index all buttons, inputs, links, and dropdowns.
-   - Elements are indexed with unique IDs like \`og_el_1\`, \`og_el_2\`.
-   - Check bounding boxes, labels, and types.
-
-4. **INTERACT WITH HUMAN-PACED PRECISION**:
-   - **Click**: \`action: "CLICK_ELEMENT", params: { elementId: "og_el_X" }\`.
-   - **Type**: \`action: "TYPE_TEXT", params: { elementId: "og_el_X", text: "...", delayMs: 40 }\`. (Uses human keystrokes to prevent bot flags).
-   - **Dropdowns**: \`action: "SELECT_OPTION", params: { elementId: "og_el_X", value: "..." }\`.
-   - **Scroll**: \`action: "SCROLL", params: { direction: "down", distance: 500 }\`.
-
-5. **VERIFY**:
-   - Take a screenshot or call \`FIND_ELEMENTS\` to ensure the form advanced, modal closed, or confirmation screen appeared.
-   - A task is ONLY complete when you observe explicit confirmation UI (e.g. "Submitted", "Thank you for applying", or confirmation URL).
+1. **Inspect Context**:
+   - Call \`LIST_TABS\` or \`GET_ACTIVE_TAB\` to identify the target \`tabId\` and current URL.
+   - Call \`GET_DOM_TREE\` for a compact hierarchical semantic & accessibility tree grouped by landmarks (\`nav\`, \`main\`, \`form\`, \`dialog\`), or \`GET_PAGE_TEXT\` for markdown text.
+2. **Discover Interactive Targets**:
+   - Call \`FIND_ELEMENTS\` (optionally with \`query\` or \`viewportOnly: true\`) to index buttons, links, inputs, and comboboxes across the main document, open Shadow DOM roots, and iframes.
+   - Each element receives a deterministic session identifier (\`og_el_1\`, \`og_el_2\`, etc.), a viewport bounding box, and a self-healing semantic fingerprint that automatically recovers if React/Vue re-renders detach the node.
+   - For visual grounding, call \`SCREENSHOT\` with \`{ "annotate": true }\` (or \`{ "fullPage": true }\` / \`{ "elementId": "og_el_4" }\`).
+3. **Execute Interactions (Synthetic or Hardware-Trusted CDP)**:
+   - Use \`CLICK_ELEMENT\`, \`TYPE_TEXT\`, \`SELECT_OPTION\`, \`SET_CHECKBOX\`, \`UPLOAD_FILE\`, \`DRAG_AND_DROP\`, \`PRESS_KEY\`, or \`AUTOFILL_FORM\`.
+   - Pass \`"trusted": true\` on \`CLICK_ELEMENT\`, \`CLICK_COORDINATES\`, or \`TYPE_TEXT\` to dispatch hardware-level \`isTrusted: true\` events via Chrome DevTools Protocol (\`chrome.debugger\`).
+   - Pass \`"confirmDestructive": true\` on \`CLICK_ELEMENT\` to prompt the user with an in-page approval banner before executing destructive actions (delete, pay, purchase, revoke).
+   - Use \`BATCH_EXECUTE\` to run multi-step action pipelines in a single round-trip.
+4. **Verify Automatic State-Transition Diffs**:
+   - Mutating actions (\`CLICK_ELEMENT\`, \`TYPE_TEXT\`, \`SELECT_OPTION\`, \`SET_CHECKBOX\`) automatically wait for DOM mutations to settle and return an \`effects\` object (\`settleTimeMs\`, \`mutationsObserved\`, \`urlChanged\`, \`dialogOpened\`, \`interactiveCountDelta\`, \`validationErrors\`).
 
 ---
 
-## 🛠️ 3. Complete Command Reference
+## 3. Action Reference (31 Actions)
 
-| Action | Description | Key Parameters |
-| :--- | :--- | :--- |
-| **LIST_TABS** | Lists all open tabs across windows | none |
-| **GET_ACTIVE_TAB** | Gets active tab info & DOM summary | none |
-| **SWITCH_TAB** | Focuses browser on a specific tab | \`tabId\` (number) |
-| **OPEN_TAB** | Opens a new URL in a new tab | \`url\` (string), \`active\` (bool) |
-| **CLOSE_TAB** | Closes a tab | \`tabId\` (number) |
-| **NAVIGATE** | Navigates tab to URL | \`url\` (string), \`tabId\` (optional) |
-| **RELOAD_PAGE** | Reloads tab | \`tabId\` (optional) |
-| **SCREENSHOT** | Captures real-time PNG base64 | \`tabId\` (optional) |
-| **FIND_ELEMENTS** | Indexes interactive controls on page | \`query\` (string filter) |
-| **GET_PAGE_TEXT** | Extracts clean markdown text | \`maxLength\` (number) |
-| **ROAM_SCREEN** | Moves virtual AI cursor to (x, y) | \`x\`, \`y\`, \`label\` |
-| **HOVER_ELEMENT** | Hovers over an element | \`elementId\` (string) |
-| **CLICK_ELEMENT** | Clicks element with mouse ripple | \`elementId\` (string) |
-| **CLICK_COORDINATES** | Clicks at exact viewport coordinates | \`x\`, \`y\` |
-| **TYPE_TEXT** | Types text with human delay | \`elementId\`, \`text\`, \`delayMs\` |
-| **PRESS_KEY** | Presses keyboard key | \`key\` (e.g. "Enter", "Tab") |
-| **SELECT_OPTION** | Selects dropdown option | \`elementId\`, \`value\` |
-| **AUTOFILL_FORM** | Smart candidate profile autofill | \`profile\` (optional overrides) |
-| **SCROLL** | Scrolls viewport | \`direction\` ('up','down','top','bottom') |
-| **HIGHLIGHT_REGION** | Visual glowing AI focus box | \`x\`, \`y\`, \`width\`, \`height\`, \`label\` |
-| **WAIT_FOR_ELEMENT** | Waits for dynamic element | \`query\`, \`timeoutMs\` |
-| **EXECUTE_SCRIPT** | Evaluates JavaScript in tab | \`script\` (string) |
-
----
-
-## 👤 4. Candidate Identity Template (Configurable)
-When completing job applications or user forms, use configured candidate details:
-- **First Name**: \`Alex\`
-- **Surname / Last Name**: \`Smith\`
-- **Full Name**: \`Alex Smith\`
-- **Email**: \`alex.smith@example.com\`
-- **Phone**: \`+44 7000 000000\`
-- **Location**: London, UK
-- **LinkedIn**: \`https://www.linkedin.com/in/example-profile\`
-- **GitHub**: \`https://github.com/example-profile\`
-- **GitLab**: \`https://gitlab.com/example-profile\`
-- **Education**: BSc Applied Software Engineering (Graduating July 2027)
-- **Work Authorization**: Full right to work, no visa sponsorship needed
-- **CV / Resume**: \`resume.pdf\`
+| Action | Category | Description | Key Parameters |
+| :--- | :--- | :--- | :--- |
+| \`LIST_TABS\` | tabs | List all open browser tabs across windows | \`sessionId\` |
+| \`GET_ACTIVE_TAB\` | tabs | Get active tab metadata and initial DOM summary | — |
+| \`SWITCH_TAB\` | tabs | Focus a specific tab | \`tabId\` |
+| \`OPEN_TAB\` | tabs | Open URL in a new tab and wait for load | \`url\`, \`active\` |
+| \`CLOSE_TAB\` | tabs | Close a tab by ID (or active tab) | \`tabId\` |
+| \`NAVIGATE\` | navigation | Navigate tab to URL and wait for load | \`url\`, \`tabId\` |
+| \`RELOAD_PAGE\` | navigation | Reload tab | \`tabId\`, \`bypassCache\` |
+| \`HISTORY_BACK\` | navigation | Navigate back in tab history | \`tabId\` |
+| \`HISTORY_FORWARD\` | navigation | Navigate forward in tab history | \`tabId\` |
+| \`SCREENSHOT\` | vision | Capture viewport, full-page (CDP), or element-cropped PNG | \`tabId\`, \`annotate\`, \`fullPage\`, \`elementId\` |
+| \`FIND_ELEMENTS\` | vision | Index interactive controls across DOM, Shadow DOM, and iframes | \`query\`, \`annotate\`, \`viewportOnly\` |
+| \`GET_DOM_TREE\` | vision | Hierarchical semantic DOM & accessibility landmark tree | \`maxDepth\` |
+| \`GET_PAGE_TEXT\` | vision | Extract structured markdown text from visible page | \`maxLength\` |
+| \`EXTRACT_STRUCTURED_DATA\` | vision | Extract HTML tables as JSON objects, forms, headings, and links | \`maxTables\`, \`maxLinks\` |
+| \`GET_PAGE_DIAGNOSTICS\` | vision | Retrieve uncaught JS errors, failed HTTP resources, and invalid fields | — |
+| \`INSPECT_DOM\` | vision | Get viewport dimensions, scroll offsets, and top elements | — |
+| \`WAIT_FOR_ELEMENT\` | vision | Poll until matching element or CSS selector is visible | \`query\`, \`timeoutMs\` |
+| \`WAIT_FOR_TEXT\` | vision | Poll until specific text becomes \`visible\` or \`hidden\` | \`text\`, \`state\`, \`timeoutMs\` |
+| \`HIGHLIGHT_REGION\` | vision | Render temporary inspection box at coordinates | \`x\`, \`y\`, \`width\`, \`height\`, \`label\` |
+| \`ROAM_SCREEN\` | interaction | Move virtual SVG cursor to \`(x, y)\` | \`x\`, \`y\`, \`label\` |
+| \`HOVER_ELEMENT\` | interaction | Scroll element into view and dispatch pointer/mouse hover events | \`elementId\` |
+| \`CLICK_ELEMENT\` | interaction | Click element (synthetic or CDP \`trusted\`) with DOM settle diff | \`elementId\`, \`trusted\`, \`confirmDestructive\` |
+| \`CLICK_COORDINATES\` | interaction | Click viewport coordinates \`(x, y)\` (synthetic or CDP \`trusted\`) | \`x\`, \`y\`, \`trusted\` |
+| \`TYPE_TEXT\` | interaction | Type text (synthetic or CDP \`trusted\`) with DOM settle diff | \`elementId\`, \`text\`, \`delayMs\`, \`clearBefore\`, \`submitAfter\`, \`trusted\` |
+| \`PRESS_KEY\` | interaction | Dispatch keyboard key event (\`Enter\`, \`Tab\`, \`Escape\`, etc.) | \`key\`, \`elementId\` |
+| \`SELECT_OPTION\` | interaction | Select option in native \`<select>\` or custom ARIA combobox | \`elementId\`, \`value\` |
+| \`SET_CHECKBOX\` | interaction | Deterministically check or uncheck a checkbox/switch | \`elementId\`, \`checked\` |
+| \`UPLOAD_FILE\` | interaction | Attach file via local \`filePath\` (CDP) or \`base64Data\`/\`textContent\` | \`elementId\`, \`filePath\`, \`fileName\`, \`mimeType\`, \`base64Data\` |
+| \`DRAG_AND_DROP\` | interaction | Drag and drop between elements or coordinates | \`sourceElementId\`, \`targetElementId\` |
+| \`AUTOFILL_FORM\` | interaction | Batch-populate form inputs matching a key-value map | \`fields\` |
+| \`SCROLL\` | interaction | Scroll viewport or container (\`up\`, \`down\`, \`top\`, \`bottom\`) | \`direction\`, \`distance\`, \`elementId\` |
+| \`BATCH_EXECUTE\` | utility | Execute an ordered multi-step pipeline in a single round-trip | \`steps\`, \`stopOnError\` |
+| \`GET_RECORDED_WORKFLOW\` | utility | Start, stop, or retrieve recorded human workflow macro steps | \`mode\` |
+| \`EXECUTE_SCRIPT\` | utility | Execute JavaScript function body in tab context | \`script\`, \`tabId\` |
 `;
 
-export function generateHtmlDashboard(status: { isConnected: boolean; wsPort: number; httpPort: number }): string {
-  const toolsJson = JSON.stringify(OPENGRAVITY_TOOLS, null, 2);
+export function generateHtmlDashboard(status: {
+  isConnected: boolean;
+  wsPort: number;
+  httpPort: number;
+  uptimeSeconds?: number;
+  totalCommandsExecuted?: number;
+  connectedSessionsCount?: number;
+}): string {
+  const toolsJson = JSON.stringify(OPENGRAVITY_TOOLS);
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OpenGravity v2.0 - AI Browser Agent Control Center</title>
+  <title>OpenGravity Control Center v3.0</title>
   <style>
     :root {
       --bg: #090d16;
-      --card-bg: #111827;
+      --surface: #0f172a;
+      --surface-elevated: #1e293b;
       --border: rgba(255, 255, 255, 0.08);
-      --emerald: #10b981;
-      --mint: #34d399;
-      --sky: #38bdf8;
-      --rose: #f43f5e;
-      --text: #f1f5f9;
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --text: #f8fafc;
       --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent: #38bdf8;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --amber: #f59e0b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
       padding: 24px;
     }
-    .container { max-width: 1200px; margin: 0 auto; }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .mono { font-family: var(--mono); }
+
     header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-bottom: 20px;
+      padding-bottom: 18px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 24px;
-    }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
-    .status-badge {
-      padding: 6px 14px;
-      border-radius: 20px;
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .status-badge.online {
-      background: rgba(16, 185, 129, 0.15);
-      color: var(--mint);
-      border: 1px solid var(--emerald);
-    }
-    .status-badge.offline {
-      background: rgba(244, 63, 94, 0.15);
-      color: var(--rose);
-      border: 1px solid var(--rose);
-    }
-    .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
-    .card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 24px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
-    }
-    .card h2 { font-size: 18px; margin-bottom: 12px; color: var(--sky); display: flex; align-items: center; gap: 8px; }
-    .callout-box {
-      background: rgba(16, 185, 129, 0.08);
-      border-left: 4px solid var(--emerald);
-      padding: 16px;
-      border-radius: 6px;
       margin-bottom: 20px;
     }
-    .callout-box h3 { color: var(--mint); font-size: 14px; margin-bottom: 6px; }
-    .callout-box p { font-size: 13px; color: var(--text-muted); }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+    .brand-sub { font-size: 12px; color: var(--text-muted); }
+
+    .header-actions { display: flex; align-items: center; gap: 12px; }
+    .status-badge {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .status-badge.online {
+      background: rgba(16, 185, 129, 0.12);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .status-badge.offline {
+      background: rgba(244, 63, 94, 0.12);
+      color: #fb7185;
+      border: 1px solid rgba(244, 63, 94, 0.35);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+    .metrics-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+    }
+    .metric-label { font-size: 10px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+    .metric-val { font-size: 15px; font-weight: 700; margin-top: 4px; color: var(--text); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-title { font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: -0.2px; }
+
     .btn {
-      background: #2563eb;
+      background: #0284c7;
       color: #fff;
-      border: none;
-      padding: 10px 18px;
+      border: 1px solid transparent;
+      padding: 7px 14px;
       border-radius: 6px;
       font-weight: 600;
-      font-size: 13px;
-      cursor: pointer;
-      transition: background 0.2s;
-    }
-    .btn:hover { background: #1d4ed8; }
-    .btn-emerald { background: var(--emerald); }
-    .btn-emerald:hover { background: #059669; }
-    .tool-item {
-      border-bottom: 1px solid var(--border);
-      padding: 12px 0;
-    }
-    .tool-item:last-child { border-bottom: none; }
-    .tool-name { font-weight: 700; color: var(--mint); font-family: monospace; font-size: 14px; }
-    .tool-desc { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
-    pre {
-      background: #060911;
-      padding: 14px;
-      border-radius: 8px;
-      font-family: monospace;
       font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: #0369a1; }
+    .btn-ghost {
+      background: var(--bg);
+      color: var(--text-muted);
+      border-color: var(--border);
+    }
+    .btn-ghost:hover { background: var(--surface-elevated); color: var(--text); }
+
+    /* Interactive Runner */
+    .runner-grid { display: flex; flex-direction: column; gap: 10px; }
+    label { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+    select, textarea, input[type="text"] {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 12px;
+      outline: none;
+    }
+    select:focus, textarea:focus, input[type="text"]:focus { border-color: var(--accent); }
+    textarea { font-family: var(--mono); min-height: 92px; resize: vertical; }
+    pre {
+      background: #05080f;
+      padding: 12px;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
       color: #cbd5e1;
       overflow-x: auto;
       border: 1px solid var(--border);
+      max-height: 260px;
     }
-    .endpoint-badge {
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--sky);
-      padding: 3px 8px;
-      border-radius: 4px;
-      font-size: 11px;
-      font-family: monospace;
+    #screenshotPreview {
+      margin-top: 10px;
+      display: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      max-width: 100%;
+    }
+
+    /* Command Log Table */
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th {
+      text-align: left;
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .pill {
+      font-family: var(--mono);
+      font-size: 10px;
       font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
     }
+    .pill.success { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+    .pill.error { background: rgba(244, 63, 94, 0.15); color: #fb7185; }
+    .pill.pending { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+
+    /* Tool Catalog */
+    .filter-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tool-list { max-height: 440px; overflow-y: auto; padding-right: 4px; }
+    .tool-row {
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 8px;
+      background: var(--bg);
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .tool-row:hover { border-color: rgba(56, 189, 248, 0.45); }
+    .tool-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .tool-action { font-family: var(--mono); font-weight: 700; font-size: 12px; color: var(--accent); }
+    .tool-mcp { font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+    .tool-desc { font-size: 12px; color: var(--text-muted); }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <span style="font-size: 28px;">🌌</span>
+        <div class="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="#38BDF8" stroke-width="1.75" stroke-dasharray="4 2" />
+            <path d="M8 7L17.5 11.8L12.6 13.3L10.8 18L8 7Z" fill="#10B981" />
+          </svg>
+        </div>
         <div>
-          <h1>OpenGravity Agent Hub</h1>
-          <p style="font-size: 12px; color: var(--text-muted);">Autonomous Browser Relay & AI Execution Engine v2.0</p>
+          <h1>OpenGravity Control Center</h1>
+          <div class="brand-sub">CDP Hybrid Engine, Semantic DOM & Multi-Session MCP Bridge v3.0</div>
         </div>
       </div>
-      <div class="status-badge ${status.isConnected ? 'online' : 'offline'}">
-        <span style="width: 8px; height: 8px; border-radius: 50%; background: currentColor;"></span>
-        ${status.isConnected ? 'Extension Connected & Ready' : 'Waiting for Extension Connection'}
+      <div class="header-actions">
+        <button class="btn btn-ghost" id="copyGuideBtn">Copy Agent Guide</button>
+        <div id="connBadge" class="status-badge ${status.isConnected ? 'online' : 'offline'}">
+          <span class="dot"></span>
+          <span id="connText">${status.isConnected ? 'EXTENSION ONLINE' : 'WAITING FOR EXTENSION'}</span>
+        </div>
       </div>
     </header>
 
-    <div class="callout-box">
-      <h3>🚨 CRITICAL DIRECTIVE FOR CONNECTED AI AGENTS</h3>
-      <p>You have full, direct browser access via OpenGravity. <strong>NEVER tell the user to click, navigate, or fill out web forms themselves.</strong> You are the operator. Roam the screen, switch tabs, inspect DOM, type, click, and verify results autonomously!</p>
-    </div>
+    <section class="metrics-bar">
+      <div class="metric-card">
+        <div class="metric-label">WebSocket Relay</div>
+        <div class="metric-val mono">ws://127.0.0.1:${status.wsPort}</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">HTTP Gateway</div>
+        <div class="metric-val mono">http://127.0.0.1:${status.httpPort}</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Browser Sessions</div>
+        <div class="metric-val mono" id="sessionsMetric">${status.connectedSessionsCount ?? 0}</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Session Uptime</div>
+        <div class="metric-val mono" id="uptimeMetric">${status.uptimeSeconds ?? 0}s</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Commands Dispatched</div>
+        <div class="metric-val mono" id="totalCmdsMetric">${status.totalCommandsExecuted ?? 0}</div>
+      </div>
+    </section>
 
-    <div class="grid">
+    <div class="layout">
       <div>
         <div class="card">
-          <h2>🛠️ Available Browser Controls (${OPENGRAVITY_TOOLS.length} Tools)</h2>
-          <div style="max-height: 520px; overflow-y: auto; padding-right: 8px;">
-            ${OPENGRAVITY_TOOLS.map(t => `
-              <div class="tool-item">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span class="tool-name">${t.action}</span>
-                  <span class="endpoint-badge">${t.category}</span>
-                </div>
-                <div class="tool-desc">${t.description}</div>
-              </div>
-            `).join('')}
+          <div class="card-header">
+            <span class="card-title">Live Command Execution Log (SSE Stream)</span>
+            <button class="btn btn-ghost" id="clearHistoryBtn" style="padding: 4px 10px; font-size: 11px;">Clear Log</button>
+          </div>
+          <div style="max-height: 290px; overflow-y: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Action</th>
+                  <th>Params</th>
+                  <th>Duration</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="historyBody">
+                <tr><td colspan="5" style="color: var(--text-dim); text-align: center; padding: 20px;">No commands dispatched yet.</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
 
         <div class="card">
-          <h2>📡 API Endpoints for AI Introspection</h2>
-          <div style="display: flex; flex-direction: column; gap: 10px; font-size: 13px;">
-            <div><span class="endpoint-badge">GET /api/agent-guide</span> - Pure Markdown operational manual for LLMs to ingest</div>
-            <div><span class="endpoint-badge">GET /api/tools</span> - JSON array of all tool definitions & schemas</div>
-            <div><span class="endpoint-badge">GET /api/openapi.json</span> - Complete OpenAPI 3.0 specification</div>
-            <div><span class="endpoint-badge">POST /api/command</span> - Dispatch action to browser ({ action: "...", params: { ... } })</div>
+          <div class="card-header">
+            <span class="card-title">Interactive Tool Catalog (${OPENGRAVITY_TOOLS.length} Actions)</span>
+            <span style="font-size: 11px; color: var(--text-dim);">Click any tool to load into runner</span>
           </div>
+          <div class="filter-row">
+            <input type="text" id="toolSearch" placeholder="Filter tools by action, name, or description..." />
+          </div>
+          <div class="tool-list" id="toolList"></div>
         </div>
       </div>
 
       <div>
         <div class="card">
-          <h2>📋 Copy AI System Prompt</h2>
-          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">Copy this directive and paste it into Antigravity, Claude, or ChatGPT to instantly grant them browser autonomy.</p>
-          <button class="btn btn-emerald" style="width: 100%; margin-bottom: 14px;" onclick="copyPrompt()">Copy Complete AI Manual</button>
-          <pre id="promptPreview" style="max-height: 250px;">${OPENGRAVITY_AGENT_MANUAL.slice(0, 500)}...</pre>
+          <div class="card-header">
+            <span class="card-title">Command Playground</span>
+            <button class="btn" id="runCmdBtn">Execute Action</button>
+          </div>
+          <div class="runner-grid">
+            <div>
+              <label for="actionSelect">Action</label>
+              <select id="actionSelect"></select>
+            </div>
+            <div>
+              <label for="paramsInput">Parameters (JSON)</label>
+              <textarea id="paramsInput">{}</textarea>
+            </div>
+            <div>
+              <label>Response Output</label>
+              <pre id="cmdOutput">// Select an action and click Execute Action</pre>
+              <img id="screenshotPreview" alt="Captured viewport screenshot" />
+            </div>
+          </div>
         </div>
 
         <div class="card">
-          <h2>🚀 Quick Dispatch Example</h2>
-          <pre>curl -X POST http://localhost:9224/api/command \\
-  -H "Content-Type: application/json" \\
-  -d '{"action": "GET_ACTIVE_TAB"}'</pre>
+          <div class="card-header">
+            <span class="card-title">Introspection Endpoints</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+            <div><span class="mono" style="color: var(--accent);">POST /api/command</span> — Execute browser action</div>
+            <div><span class="mono" style="color: var(--accent);">GET  /api/events</span> — Real-time SSE telemetry stream</div>
+            <div><span class="mono" style="color: var(--accent);">GET  /api/sessions</span> — Connected browser profiles</div>
+            <div><span class="mono" style="color: var(--accent);">GET  /api/status</span> — Extension state & metrics</div>
+            <div><span class="mono" style="color: var(--accent);">GET  /api/history</span> — Recent command log</div>
+            <div><span class="mono" style="color: var(--accent);">GET  /api/agent-guide</span> — Markdown operational specification</div>
+            <div><span class="mono" style="color: var(--accent);">GET  /api/tools</span> — Canonical JSON tool schemas</div>
+            <div><span class="mono" style="color: var(--accent);">GET  /api/openapi.json</span> — OpenAPI 3.0 specification</div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
   <script>
-    function copyPrompt() {
-      fetch('/api/agent-guide')
-        .then(r => r.text())
-        .then(text => {
-          navigator.clipboard.writeText(text);
-          alert('✅ AI Agent Manual copied to clipboard! Paste this to your AI agent.');
-        });
+    const TOOLS = ${toolsJson};
+    const actionSelect = document.getElementById('actionSelect');
+    const paramsInput = document.getElementById('paramsInput');
+    const cmdOutput = document.getElementById('cmdOutput');
+    const screenshotPreview = document.getElementById('screenshotPreview');
+    const toolList = document.getElementById('toolList');
+    const toolSearch = document.getElementById('toolSearch');
+    let commandHistory = [];
+
+    function initRunner() {
+      TOOLS.forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.action;
+        opt.textContent = t.action + ' (' + t.name + ')';
+        actionSelect.appendChild(opt);
+      });
+      actionSelect.addEventListener('change', () => {
+        const found = TOOLS.find(t => t.action === actionSelect.value);
+        if (found) {
+          paramsInput.value = JSON.stringify(found.example || {}, null, 2);
+        }
+      });
+      if (TOOLS[0]) {
+        paramsInput.value = JSON.stringify(TOOLS[0].example || {}, null, 2);
+      }
     }
+
+    function renderTools(filter = '') {
+      const q = filter.toLowerCase();
+      toolList.innerHTML = '';
+      TOOLS.filter(t =>
+        !q ||
+        t.action.toLowerCase().includes(q) ||
+        t.name.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q)
+      ).forEach(t => {
+        const row = document.createElement('div');
+        row.className = 'tool-row';
+        row.innerHTML =
+          '<div class="tool-top">' +
+            '<span class="tool-action">' + t.action + '</span>' +
+            '<span class="tool-mcp">' + t.name + ' · ' + t.category + '</span>' +
+          '</div>' +
+          '<div class="tool-desc">' + t.description + '</div>';
+        row.addEventListener('click', () => {
+          actionSelect.value = t.action;
+          paramsInput.value = JSON.stringify(t.example || {}, null, 2);
+        });
+        toolList.appendChild(row);
+      });
+    }
+
+    function renderStatus(statusData) {
+      const badge = document.getElementById('connBadge');
+      const connText = document.getElementById('connText');
+      const isConn = statusData.connected ?? statusData.extensionConnected;
+      if (isConn) {
+        badge.className = 'status-badge online';
+        connText.textContent = 'EXTENSION ONLINE';
+      } else {
+        badge.className = 'status-badge offline';
+        connText.textContent = 'WAITING FOR EXTENSION';
+      }
+      document.getElementById('sessionsMetric').textContent = String(statusData.connectedSessionsCount ?? 0);
+      document.getElementById('uptimeMetric').textContent = (statusData.uptimeSeconds || 0) + 's';
+      document.getElementById('totalCmdsMetric').textContent = String(statusData.totalCommandsExecuted || 0);
+    }
+
+    function renderHistory() {
+      const tbody = document.getElementById('historyBody');
+      if (commandHistory.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="color: var(--text-dim); text-align: center; padding: 20px;">No commands dispatched yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = commandHistory.slice(0, 25).map(item => {
+        const pStr = JSON.stringify(item.params || {});
+        const shortParams = pStr.length > 48 ? pStr.slice(0, 48) + '…' : pStr;
+        return '<tr>' +
+          '<td class="mono" style="color: var(--text-dim);">' + item.requestId + '</td>' +
+          '<td class="mono" style="font-weight: 600; color: var(--accent);">' + item.action + '</td>' +
+          '<td class="mono" style="color: var(--text-muted); font-size: 11px;">' + shortParams.replace(/</g, '&lt;') + '</td>' +
+          '<td class="mono">' + (item.durationMs !== null ? item.durationMs + 'ms' : '—') + '</td>' +
+          '<td><span class="pill ' + item.status + '">' + item.status + '</span></td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    function connectEventStream() {
+      try {
+        const es = new EventSource('/api/events');
+        es.addEventListener('init', (e) => {
+          const payload = JSON.parse(e.data);
+          if (payload.status) renderStatus(payload.status);
+          if (payload.history) {
+            commandHistory = payload.history;
+            renderHistory();
+          }
+        });
+        es.addEventListener('status', (e) => {
+          renderStatus(JSON.parse(e.data));
+        });
+        es.addEventListener('command', (e) => {
+          const entry = JSON.parse(e.data);
+          const idx = commandHistory.findIndex(x => x.requestId === entry.requestId);
+          if (idx >= 0) {
+            commandHistory[idx] = entry;
+          } else {
+            commandHistory.unshift(entry);
+          }
+          renderHistory();
+        });
+      } catch (_) {}
+    }
+
+    document.getElementById('runCmdBtn').addEventListener('click', async () => {
+      const action = actionSelect.value;
+      let params = {};
+      try {
+        params = JSON.parse(paramsInput.value || '{}');
+      } catch (e) {
+        cmdOutput.textContent = 'Invalid JSON in parameters: ' + e.message;
+        return;
+      }
+
+      cmdOutput.textContent = 'Executing ' + action + '...';
+      screenshotPreview.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, params })
+        });
+        const data = await res.json();
+        if (data.result && data.result.dataUrl) {
+          screenshotPreview.src = data.result.dataUrl;
+          screenshotPreview.style.display = 'block';
+          const copy = { ...data, result: { ...data.result, dataUrl: '[base64 PNG image]' } };
+          cmdOutput.textContent = JSON.stringify(copy, null, 2);
+        } else {
+          cmdOutput.textContent = JSON.stringify(data, null, 2);
+        }
+        refreshTelemetry();
+      } catch (err) {
+        cmdOutput.textContent = 'Request error: ' + err.message;
+      }
+    });
+
+    document.getElementById('copyGuideBtn').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const res = await fetch('/api/agent-guide');
+      const text = await res.text();
+      await navigator.clipboard.writeText(text);
+      btn.textContent = 'Copied to Clipboard';
+      setTimeout(() => { btn.textContent = 'Copy Agent Guide'; }, 1800);
+    });
+
+    document.getElementById('clearHistoryBtn').addEventListener('click', async () => {
+      await fetch('/api/history', { method: 'DELETE' });
+      commandHistory = [];
+      renderHistory();
+      refreshTelemetry();
+    });
+
+    toolSearch.addEventListener('input', (e) => renderTools(e.target.value));
+
+    async function refreshTelemetry() {
+      try {
+        const [statusRes, histRes] = await Promise.all([
+          fetch('/api/status').then(r => r.json()),
+          fetch('/api/history').then(r => r.json())
+        ]);
+        renderStatus(statusRes);
+        commandHistory = histRes.history || [];
+        renderHistory();
+      } catch (_) {}
+    }
+
+    initRunner();
+    renderTools();
+    connectEventStream();
+    refreshTelemetry();
+    setInterval(refreshTelemetry, 5000);
   </script>
 </body>
 </html>`;

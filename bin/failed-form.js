@@ -9,6 +9,7 @@ async function runDemo(output, headed = false) {
   try {
     await browser.launchLocal({ headed });
     await browser.executeAction('NAVIGATE', { url: fixture.url });
+    await browser.executeAction('WAIT_FOR_ELEMENT', { selector: '#digest', timeoutMs: 8000 });
     await browser.executeAction('GET_RECORDED_WORKFLOW', { mode: 'test_start' });
     const { elements } = await browser.executeAction('FIND_ELEMENTS', {});
     for (const tag of ['input', 'button']) {

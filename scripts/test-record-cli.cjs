@@ -24,10 +24,12 @@ async function run() {
     });
     await relay.sendCommand('SESSION_VAULT', { operation:'launch_standalone' });
     await relay.sendCommand('NAVIGATE', { url:fixture.url });
+    await relay.sendCommand('WAIT_FOR_ELEMENT',{selector:'#digest',timeoutMs:8000});
     await cli('record-test','start');
     const { elements } = await relay.sendCommand('FIND_ELEMENTS',{});
     for (const tag of ['input','button']) {
       const element = elements.find(el=>el.tagName.toLowerCase()===tag);
+      assert.ok(element, 'Missing fixture control ' + tag + ' at '+ fixture.url + ' (' + (await relay.sendCommand('GET_PAGE_TEXT',{})).content.slice(0,220) + ')');
       await relay.sendCommand('CLICK_ELEMENT',{elementId:element.elementId,trusted:true});
     }
     await relay.sendCommand('WAIT_FOR_TEXT',{text:'Could not save preferences'});

@@ -25,6 +25,7 @@ The release smoke test packs the project, installs the tarball in a fresh direct
 | Control names | The first export called the Save button “Weekly digest” after reading a neighboring label. Replaced that guess with the button's accessible name. The same issue affected semantic button lookup in the relay and was corrected there too. |
 | Reproduction | A real browser recorded the checkbox and Save button. The failure summary contained POST and 422. Playwright failed on “Could not save preferences” and passed after switching the server handler. |
 | Playwright MCP comparison | The pinned version expects a target reference and sometimes writes post-click snapshots to a file. The benchmark uses the references from its explicit inspection, then checks the checkbox state and message in its final snapshot. |
+| Hosted runners | Downloaded Chrome could not acquire its sandbox on Ubuntu. The Linux job uses the system browser. A Windows run reached the fixture before the input appeared. Navigation now checks the new document loader and the demo waits for its first field. |
 | Distribution | The release tarball installs through GitHub. The npm registry requires separate publisher authentication. |
 
 ## Five-step protocol benchmark
@@ -33,7 +34,7 @@ The benchmark starts a fresh browser profile for each implementation, opens the 
 
 | Implementation | Initial catalog tokens | Interaction tokens | Total | Calls after listing |
 | --- | ---: | ---: | ---: | ---: |
-| OpenGravity full | 6,344 | 403 | 6,747 | 5 |
+| OpenGravity full | 6,350 | 403 | 6,753 | 5 |
 | OpenGravity lean | 224 | 1,652 | 1,876 | 10 |
 | Playwright MCP 0.0.86 | 4,572 | 855 | 5,427 | 5 |
 

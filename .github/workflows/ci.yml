@@ -16,20 +16,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: server/package-lock.json
-      # Ubuntu's AppArmor policy permits the system Chrome installation.
-      - if: runner.os != 'Linux'
-        uses: browser-actions/setup-chrome@48483d551c22a1fe6154c6a195ccc6d5773dc8c4
-        id: chrome
-        with:
-          chrome-version: stable
       - run: npm ci --prefix server
       - run: npm run build
+      - name: Require a system browser
+        run: node -e "const p=require('./server/dist/standalone-cdp').findBrowserExecutable(); if (!p) process.exit(1); console.log(p)"
       - run: npm test
-        env:
-          OPENGRAVITY_CHROME_PATH: ${{ steps.chrome.outputs.chrome-path || '/usr/bin/google-chrome' }}
       - run: node scripts/test-record-cli.cjs
-        env:
-          OPENGRAVITY_CHROME_PATH: ${{ steps.chrome.outputs.chrome-path || '/usr/bin/google-chrome' }}
       - run: npm run test:release
-        env:
-          OPENGRAVITY_CHROME_PATH: ${{ steps.chrome.outputs.chrome-path || '/usr/bin/google-chrome' }}

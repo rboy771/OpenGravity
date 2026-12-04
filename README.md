@@ -12,7 +12,7 @@ With Node 20+ and Chrome or Edge installed, run this from a directory where you 
 npx --yes --package=https://github.com/rboy771/OpenGravity/releases/download/v4.0.0/opengravity-4.0.0.tgz opengravity demo failed-form --out regression.spec.cjs
 ```
 
-The command starts a private local fixture and a fresh browser profile, records two clicks and prints the failed HTTP status. It closes the browser afterwards. [Generated test](examples/failed-form/regression.spec.cjs) · [Run it red and green, benchmark results and known limits](docs/release-trials.md) · [Report first-run feedback](https://github.com/rboy771/OpenGravity/issues/new?template=first-run.md)
+The command starts a private local fixture and a fresh browser profile, records two clicks and prints the failed HTTP status. It closes the browser afterwards. [Generated test](examples/failed-form/regression.spec.cjs) Â· [Run it red and green, benchmark results and known limits](docs/release-trials.md) Â· [Report first-run feedback](https://github.com/rboy771/OpenGravity/issues/new?template=first-run.md)
 
 ## Capabilities in v4.0
 
@@ -77,7 +77,7 @@ For clients configured through environment variables, set `OPENGRAVITY_MCP_LEAN=
 
 Large text responses use pages of at most 6,000 UTF-16 characters, or the configured `OPENGRAVITY_MAX_OUTPUT` limit if smaller. JSON escaping and continuation metadata add overhead. Page fragments can split JSON or a surrogate pair; concatenate their `text` values before parsing the complete original result. Results remain in this MCP connection's memory for five minutes, capped at 32 entries and two million UTF-16 characters. Old entries are evicted when capacity is reached. Oversized results return an explicit truncation notice; narrow the inspection or save its output to a file. Images keep their existing MCP image format.
 
-The automated MCP test measures 28,395 characters for the full tool catalog and 1,045 for the lean catalog, a 96% reduction in initial schema text. This is a character measurement, not a tokenizer measurement or a guarantee of total session savings. Schema lookups and result pages add calls when needed.
+The automated MCP test measures 28,420 characters for the full tool catalog and 1,045 for the lean catalog, a 96% reduction in initial schema text. This is a character measurement, not a tokenizer measurement or a guarantee of total session savings. Schema lookups and result pages add calls when needed.
 
 Profile selection now limits direct MCP calls and nested batch actions as well as tool discovery. Profiles organize available tools; domain policies and confirmation checks still run in the relay.
 

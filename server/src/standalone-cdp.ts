@@ -322,6 +322,9 @@ export class StandaloneCdpEngine {
       '--remote-debugging-port=0',
       `--user-data-dir=${userDataDir}`,
       '--no-first-run',
+      '--enable-automation',
+      '--disable-search-engine-choice-screen',
+      ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
       '--no-default-browser-check',
       '--disable-background-timer-throttling',
       '--disable-backgrounding-occluded-windows',
@@ -677,8 +680,9 @@ export class StandaloneCdpEngine {
 
       case 'NAVIGATE': {
         const { tabId, sessionId } = await this.getPageSession(params.tabId);
-        await this.client.send('Page.navigate', { url: params.url }, sessionId);
-        await this.waitForLoad(sessionId, 6000);
+        const navigation = await this.client.send('Page.navigate', { url: params.url }, sessionId);
+        if (navigation.errorText) throw new Error('Navigation failed: ' + navigation.errorText);
+        await this.waitForLoad(sessionId, 10000, navigation.loaderId);
         const info = await this.client.send('Runtime.evaluate', { expression: '({title: document.title, url: location.href})', returnByValue: true }, sessionId);
         return {
           tabId,
@@ -1158,13 +1162,17 @@ export class StandaloneCdpEngine {
     }
   }
 
-  private async waitForLoad(sessionId: string, timeoutMs = 4000): Promise<void> {
+  private async waitForLoad(sessionId: string, timeoutMs = 4000, loaderId?: string): Promise<void> {
     if (!this.client) return;
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
       try {
         const r = await this.client.send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true }, sessionId);
-        if (r?.result?.value === 'complete') return;
+        if (r?.result?.value === 'complete') {
+          if (!loaderId) return;
+          const tree = await this.client.send('Page.getFrameTree', {}, sessionId);
+          if (tree.frameTree.frame.loaderId === loaderId) return;
+        }
       } catch (_) {}
       await new Promise((res) => setTimeout(res, 120));
     }

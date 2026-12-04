@@ -1,8 +1,8 @@
 [
   {
     "mode": "full",
-    "schemaChars": 28395,
-    "schemaTokens": 6344,
+    "schemaChars": 28420,
+    "schemaTokens": 6350,
     "rows": [
       {
         "task": "open form",
@@ -16,7 +16,7 @@
         "calls": 1,
         "chars": 301,
         "tokens": 93,
-        "ms": 10
+        "ms": 11
       },
       {
         "task": "enable digest",
@@ -30,7 +30,7 @@
         "calls": 1,
         "chars": 480,
         "tokens": 128,
-        "ms": 44
+        "ms": 49
       },
       {
         "task": "read failure",
@@ -51,7 +51,7 @@
         "calls": 2,
         "chars": 796,
         "tokens": 199,
-        "ms": 51
+        "ms": 39
       },
       {
         "task": "inspect controls",
@@ -65,14 +65,14 @@
         "calls": 2,
         "chars": 1790,
         "tokens": 418,
-        "ms": 3
+        "ms": 4
       },
       {
         "task": "submit",
         "calls": 2,
         "chars": 2063,
         "tokens": 491,
-        "ms": 46
+        "ms": 44
       },
       {
         "task": "read failure",
@@ -93,7 +93,7 @@
         "calls": 1,
         "chars": 567,
         "tokens": 204,
-        "ms": 265
+        "ms": 267
       },
       {
         "task": "inspect controls",
@@ -107,14 +107,14 @@
         "calls": 1,
         "chars": 432,
         "tokens": 142,
-        "ms": 601
+        "ms": 590
       },
       {
         "task": "submit",
         "calls": 1,
         "chars": 574,
         "tokens": 194,
-        "ms": 1021
+        "ms": 1046
       },
       {
         "task": "read failure",

@@ -40,3 +40,5 @@ Thumbs.db
 *cv*.pdf
 *resume*.pdf
 *Resume*.pdf
+
+.playwright-mcp/

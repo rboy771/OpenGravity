@@ -1,7 +1,7 @@
 {
   "name": "opengravity-server",
-  "version": "3.0.0",
-  "description": "OpenGravity WebSocket Relay Server, Multi-Session Manager & Model Context Protocol (MCP) Bridge",
+  "version": "4.0.0",
+  "description": "OpenGravity v4.0 Unified Relay, Standalone CDP Engine, Auth Vault, Flow Runner & Scoped MCP Server",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
@@ -11,12 +11,15 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
+    "axe-core": "^4.10.2",
     "express": "^4.21.0",
+    "pngjs": "^7.0.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/node": "^20.11.0",
+    "@types/pngjs": "^6.0.5",
     "@types/ws": "^8.5.10",
     "ts-node": "^10.9.2",
     "typescript": "^5.3.3"

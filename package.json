@@ -1,24 +1,50 @@
 {
   "name": "opengravity",
-  "version": "3.0.0",
-  "description": "Live Browser Relay, CDP Hybrid Automation, Semantic DOM Vision & MCP Execution Engine for AI Agents",
+  "version": "4.0.0",
+  "description": "Unified AI Browser Engine: Live MV3 Extension Relay, Standalone Headless CDP, Network Mocking, React/Vitals/axe-core Inspector, HTTP Flows, Encrypted Vault & Scoped MCP",
   "main": "server/dist/index.js",
+  "bin": {
+    "opengravity": "bin/opengravity.js"
+  },
   "scripts": {
     "start": "cd server && npm start",
     "build": "cd server && npm run build",
     "dev": "cd server && npm run dev",
-    "test": "cd server && npm test",
-    "schemas": "node generate_mcp_schemas.js"
+    "test": "node test-agent-tools.cjs && cd server && npm test",
+    "schemas": "node generate_mcp_schemas.js",
+    "doctor": "node bin/opengravity.js doctor",
+    "prepack": "npm run build",
+    "test:release": "node scripts/release-smoke.cjs"
   },
   "keywords": [
     "antigravity",
-    "browser-relay",
     "opengravity",
+    "agent-browser",
+    "browser-automation",
     "ai-agent",
     "mcp",
     "chrome-devtools-protocol",
     "chrome-extension"
   ],
   "author": "OpenGravity Contributors",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "axe-core": "^4.10.2",
+    "express": "^4.21.0",
+    "pngjs": "^7.0.0",
+    "ws": "^8.18.0"
+  },
+  "files": [
+    "bin/",
+    "server/dist/*.js",
+    "!server/dist/test.js",
+    "extension/",
+    "examples/failed-form/",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
 }

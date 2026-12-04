@@ -1,5 +1,5 @@
 /**
- * OpenGravity Server - DOM Formatting Utilities
+ * OpenGravity Server v4.0 - DOM Formatting Utilities
  */
 
 export interface BoundingBox {
@@ -11,6 +11,7 @@ export interface BoundingBox {
 
 export interface InteractiveElement {
   elementId: string;
+  ref?: string;
   index?: number;
   tagName: string;
   type: string;
@@ -34,6 +35,7 @@ export function formatDomSummary(elements: InteractiveElement[]): string {
 
   return elements
     .map((el) => {
+      const shortRef = el.ref || el.elementId.replace(/^og_(?:f\d+_)?el_/, '@e');
       const attrs: string[] = [];
       if (el.id) attrs.push(`id="#${el.id}"`);
       if (el.name) attrs.push(`name="${el.name}"`);
@@ -45,7 +47,7 @@ export function formatDomSummary(elements: InteractiveElement[]): string {
       if (el.frameId && el.frameId !== 0) attrs.push(`frame=${el.frameId}`);
 
       const attrStr = attrs.length > 0 ? ' ' + attrs.join(' ') : '';
-      return `[${el.elementId}] <${el.tagName} type="${el.type}"${attrStr}>`;
+      return `${shortRef} [${el.elementId}] <${el.tagName} type="${el.type}"${attrStr}>`;
     })
     .join('\n');
 }

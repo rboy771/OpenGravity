@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "OpenGravity Browser Relay",
-  "version": "3.0.0",
-  "description": "Autonomous browser relay, CDP hybrid engine, Set-of-Marks vision, and MCP bridge for AI agents.",
+  "version": "4.0.0",
+  "description": "Unified AI browser engine: live MV3 relay, CDP network & emulation, React/Vitals/axe-core inspector, Set-of-Marks, and MCP bridge.",
   "permissions": [
     "activeTab",
     "tabs",
@@ -10,7 +10,8 @@
     "storage",
     "webNavigation",
     "alarms",
-    "debugger"
+    "debugger",
+    "cookies"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -30,10 +31,10 @@
   ],
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "OpenGravity Relay v3.0",
+    "default_title": "OpenGravity Relay v4.0",
     "default_icon": {
       "16": "icons/icon16.png",
-      "48": "icons/icon48.png",
+      "48": "icons/icon16.png",
       "128": "icons/icon128.png"
     }
   },

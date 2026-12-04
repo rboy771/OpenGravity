@@ -1,17 +1,18 @@
 /**
- * OpenGravity Server Entry Point v3.0.0
- * Starts Relay WebSocket Server (Port 9223) & HTTP API / Control Center (Port 9224).
- * Includes strict CORS origin protection, multi-browser session telemetry, and SSE streaming.
+ * OpenGravity Server Entry Point v4.0.0
+ * Starts Unified Relay & Standalone CDP Engine (WS Port 9223) + HTTP API / Control Center (Port 9224) + Scoped MCP Server.
  */
 
 import express from 'express';
 import http from 'http';
 import { OpenGravityRelayServer } from './relay-server.js';
 import { setupMcpServer } from './mcp-server.js';
-import { OPENGRAVITY_TOOLS } from './tools-schema.js';
-import { OPENGRAVITY_AGENT_MANUAL, generateHtmlDashboard } from './agent-manual.js';
+import { OPENGRAVITY_TOOLS, MCP_PROFILES, filterToolsByProfiles } from './tools-schema.js';
+import { OPENGRAVITY_AGENT_MANUAL, OPENGRAVITY_CORE_SKILL, generateHtmlDashboard } from './agent-manual.js';
 
 const IS_MCP = process.argv.includes('--mcp');
+const toolsFlagIdx = process.argv.indexOf('--tools');
+const MCP_TOOLS_PROFILE = toolsFlagIdx >= 0 ? process.argv[toolsFlagIdx + 1] : undefined;
 
 if (IS_MCP) {
   console.log = (...args: any[]) => console.error(...args);
@@ -22,7 +23,7 @@ const WS_PORT = Number(process.env.WS_PORT) || 9223;
 const API_TOKEN = process.env.OPENGRAVITY_TOKEN || '';
 
 export function isTrustedOrigin(origin?: string): boolean {
-  if (!origin) return true; // Non-browser CLI / Node fetch / curl
+  if (!origin) return true;
   if (origin.startsWith('chrome-extension://')) return true;
   if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) return true;
   return false;
@@ -32,7 +33,6 @@ export function createHttpApp(relayServer: OpenGravityRelayServer, httpPort = HT
   const app = express();
   app.use(express.json({ limit: '25mb' }));
 
-  // Tier 1 Security: Strict Origin Validation & Optional Bearer Token
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (!isTrustedOrigin(origin)) {
@@ -62,11 +62,14 @@ export function createHttpApp(relayServer: OpenGravityRelayServer, httpPort = HT
     next();
   });
 
-  app.get('/', (req, res) => {
+  app.get('/', (_req, res) => {
     const relayStatus = relayServer.getStatus();
     res.send(
       generateHtmlDashboard({
         isConnected: relayStatus.connected,
+        extensionConnected: relayStatus.extensionConnected,
+        standaloneCdpActive: relayStatus.standaloneCdpActive,
+        backendMode: relayStatus.backendMode,
         wsPort,
         httpPort,
         uptimeSeconds: relayStatus.uptimeSeconds,
@@ -76,7 +79,6 @@ export function createHttpApp(relayServer: OpenGravityRelayServer, httpPort = HT
     );
   });
 
-  // Tier 6: Real-Time Server-Sent Events (SSE) Telemetry Stream
   app.get('/api/events', (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -104,111 +106,86 @@ export function createHttpApp(relayServer: OpenGravityRelayServer, httpPort = HT
     });
   });
 
-  app.get('/api/sessions', (req, res) => {
+  app.get('/api/sessions', (_req, res) => {
     const status = relayServer.getStatus();
     res.json({
       activeSessionId: status.activeSessionId,
+      backendMode: status.backendMode,
       count: status.connectedSessionsCount,
       sessions: status.sessions
     });
   });
 
-  app.get('/api/agent-guide', (req, res) => {
+  app.get('/api/agent-guide', (_req, res) => {
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
     res.send(OPENGRAVITY_AGENT_MANUAL);
   });
 
+  app.get('/api/skills/core', (_req, res) => {
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    res.send(OPENGRAVITY_CORE_SKILL);
+  });
+
   app.get('/api/tools', (req, res) => {
+    const profileQuery = typeof req.query.profile === 'string' ? req.query.profile : undefined;
+    const tools = filterToolsByProfiles(profileQuery);
     res.json({
-      service: 'OpenGravity Browser Relay',
-      version: '3.0.0',
-      totalTools: OPENGRAVITY_TOOLS.length,
-      tools: OPENGRAVITY_TOOLS
+      service: 'OpenGravity Unified Browser Engine',
+      version: '4.0.0',
+      profiles: MCP_PROFILES,
+      totalTools: tools.length,
+      tools
     });
   });
 
-  app.get('/api/schema', (req, res) => {
+  app.get('/api/schema', (_req, res) => {
     const schemas: Record<string, any> = {};
     for (const tool of OPENGRAVITY_TOOLS) {
       schemas[tool.action] = {
         name: tool.name,
         description: tool.description,
         category: tool.category,
+        profile: tool.profile,
         inputSchema: tool.inputSchema,
         example: tool.example
       };
     }
-    res.json({ version: '3.0.0', schemas });
+    res.json({ version: '4.0.0', schemas });
   });
 
-  app.get('/api/openapi.json', (req, res) => {
+  app.get('/api/openapi.json', (_req, res) => {
     res.json({
       openapi: '3.0.0',
       info: {
-        title: 'OpenGravity Browser Relay API',
-        version: '3.0.0',
-        description: 'Programmatic browser relay, CDP hybrid automation, and DOM telemetry API for AI agents.'
+        title: 'OpenGravity Unified Browser Engine API',
+        version: '4.0.0',
+        description: 'Live MV3 Extension Relay + Standalone Headless CDP + Network/DevTools/Flows/Vault Engine for AI Agents.'
       },
       servers: [{ url: `http://127.0.0.1:${httpPort}` }],
       paths: {
         '/api/command': {
           post: {
-            summary: 'Execute a browser action',
-            requestBody: {
-              required: true,
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    properties: {
-                      action: { type: 'string', description: 'Action identifier (e.g. LIST_TABS, FIND_ELEMENTS, CLICK_ELEMENT, BATCH_EXECUTE)' },
-                      params: { type: 'object', description: 'Action parameters' }
-                    },
-                    required: ['action']
-                  }
-                }
-              }
-            },
-            responses: {
-              200: { description: 'Command execution result' }
-            }
+            summary: 'Execute a browser or vault/flow/diff action',
+            responses: { 200: { description: 'Command execution result' } }
           }
         },
-        '/api/status': {
-          get: {
-            summary: 'Server & extension connection telemetry',
-            responses: { 200: { description: 'Status telemetry' } }
-          }
-        },
-        '/api/sessions': {
-          get: {
-            summary: 'Connected browser extension sessions',
-            responses: { 200: { description: 'Active browser sessions list' } }
-          }
-        },
-        '/api/events': {
-          get: {
-            summary: 'Real-time Server-Sent Events (SSE) telemetry stream',
-            responses: { 200: { description: 'SSE stream' } }
-          }
-        },
-        '/api/history': {
-          get: {
-            summary: 'Recent command execution history',
-            responses: { 200: { description: 'Command log array' } }
-          }
-        }
+        '/api/status': { get: { summary: 'Engine & session telemetry', responses: { 200: { description: 'Status' } } } },
+        '/api/sessions': { get: { summary: 'Connected extension & CDP sessions', responses: { 200: { description: 'Sessions' } } } },
+        '/api/events': { get: { summary: 'SSE live telemetry stream', responses: { 200: { description: 'SSE' } } } },
+        '/api/history': { get: { summary: 'Command execution history', responses: { 200: { description: 'History' } } } }
       }
     });
   });
 
-  app.get(['/status', '/api/status'], (req, res) => {
+  app.get(['/status', '/api/status'], (_req, res) => {
     const relayStatus = relayServer.getStatus();
     res.json({
       status: 'online',
-      service: 'OpenGravity Relay Engine',
-      version: '3.0.0',
-      extensionConnected: relayStatus.connected,
+      service: 'OpenGravity Unified Browser Engine',
+      version: '4.0.0',
+      extensionConnected: relayStatus.extensionConnected,
+      standaloneCdpActive: relayStatus.standaloneCdpActive,
+      backendMode: relayStatus.backendMode,
       extensionVersion: relayStatus.extensionVersion,
       activeSessionId: relayStatus.activeSessionId,
       connectedSessionsCount: relayStatus.connectedSessionsCount,
@@ -223,14 +200,14 @@ export function createHttpApp(relayServer: OpenGravityRelayServer, httpPort = HT
     });
   });
 
-  app.get('/api/history', (req, res) => {
+  app.get('/api/history', (_req, res) => {
     res.json({
       count: relayServer.getHistory().length,
       history: relayServer.getHistory()
     });
   });
 
-  app.delete('/api/history', (req, res) => {
+  app.delete('/api/history', (_req, res) => {
     relayServer.clearHistory();
     res.json({ success: true });
   });
@@ -273,7 +250,7 @@ export function createHttpApp(relayServer: OpenGravityRelayServer, httpPort = HT
 }
 
 async function main() {
-  console.log('[OpenGravity] Starting Relay Engine v3.0.0...');
+  console.log('[OpenGravity] Starting Unified Browser Engine v4.0.0...');
 
   const relayServer = new OpenGravityRelayServer(WS_PORT, HTTP_PORT);
   await relayServer.start(true);
@@ -294,7 +271,7 @@ async function main() {
   }
 
   if (IS_MCP) {
-    const mcp = setupMcpServer(relayServer);
+    const mcp = setupMcpServer(relayServer, MCP_TOOLS_PROFILE);
     await mcp.startStdio();
   }
 }

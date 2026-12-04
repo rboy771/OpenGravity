@@ -1,0 +1,128 @@
+[
+  {
+    "mode": "full",
+    "schemaChars": 28395,
+    "schemaTokens": 6344,
+    "rows": [
+      {
+        "task": "open form",
+        "calls": 1,
+        "chars": 190,
+        "tokens": 63,
+        "ms": 38
+      },
+      {
+        "task": "inspect controls",
+        "calls": 1,
+        "chars": 301,
+        "tokens": 93,
+        "ms": 10
+      },
+      {
+        "task": "enable digest",
+        "calls": 1,
+        "chars": 207,
+        "tokens": 55,
+        "ms": 3
+      },
+      {
+        "task": "submit",
+        "calls": 1,
+        "chars": 480,
+        "tokens": 128,
+        "ms": 44
+      },
+      {
+        "task": "read failure",
+        "calls": 1,
+        "chars": 248,
+        "tokens": 64,
+        "ms": 2
+      }
+    ]
+  },
+  {
+    "mode": "lean",
+    "schemaChars": 1045,
+    "schemaTokens": 224,
+    "rows": [
+      {
+        "task": "open form",
+        "calls": 2,
+        "chars": 796,
+        "tokens": 199,
+        "ms": 51
+      },
+      {
+        "task": "inspect controls",
+        "calls": 2,
+        "chars": 1592,
+        "tokens": 365,
+        "ms": 12
+      },
+      {
+        "task": "enable digest",
+        "calls": 2,
+        "chars": 1790,
+        "tokens": 418,
+        "ms": 3
+      },
+      {
+        "task": "submit",
+        "calls": 2,
+        "chars": 2063,
+        "tokens": 491,
+        "ms": 46
+      },
+      {
+        "task": "read failure",
+        "calls": 2,
+        "chars": 784,
+        "tokens": 179,
+        "ms": 2
+      }
+    ]
+  },
+  {
+    "mode": "playwright-mcp",
+    "schemaChars": 21199,
+    "schemaTokens": 4572,
+    "rows": [
+      {
+        "task": "open form",
+        "calls": 1,
+        "chars": 567,
+        "tokens": 204,
+        "ms": 265
+      },
+      {
+        "task": "inspect controls",
+        "calls": 1,
+        "chars": 472,
+        "tokens": 150,
+        "ms": 5
+      },
+      {
+        "task": "enable digest",
+        "calls": 1,
+        "chars": 432,
+        "tokens": 142,
+        "ms": 601
+      },
+      {
+        "task": "submit",
+        "calls": 1,
+        "chars": 574,
+        "tokens": 194,
+        "ms": 1021
+      },
+      {
+        "task": "read failure",
+        "calls": 1,
+        "chars": 528,
+        "tokens": 165,
+        "ms": 4
+      }
+    ]
+  }
+]

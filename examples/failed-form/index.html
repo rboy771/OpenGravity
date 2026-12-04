@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notification preferences</title>
+<style>
+:root{font:1.05rem/1.55 system-ui;color:#222923;background:#f6f5ef}
+main{max-inline-size:32rem;margin:12vh auto;padding:2rem}h1{line-height:1.15;font-weight:640}
+form{border-block-start:1px solid #b9c0b5;padding-block:1.5rem;display:grid;gap:1.25rem;justify-items:start}
+button{font:inherit;color:white;background:#304c3c;border:0;border-radius:.35rem;padding:.55rem 1rem}
+input{accent-color:#304c3c} :focus-visible{outline:3px solid #27669b;outline-offset:3px}
+</style>
+<main><h1>Notification preferences</h1><form><label><input type="checkbox" id="digest"> Weekly digest</label>
+<button type="submit">Save preferences</button></form><p role="status" aria-live="polite"></p></main>
+<script>
+document.querySelector('form').onsubmit=async event=>{
+  event.preventDefault();
+  const status=document.querySelector('[role=status]');
+  try {
+    const response=await fetch('/preferences',{method:'POST',body:JSON.stringify({digest:document.querySelector('#digest').checked})});
+    status.textContent=response.ok?'Preferences saved':'Could not save preferences';
+  } catch { status.textContent='Service unavailable'; }
+};
+</script></html>
